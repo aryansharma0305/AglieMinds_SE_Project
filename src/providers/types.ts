@@ -29,6 +29,7 @@ export interface SearchPage {
   nextPageToken?: string;
   /** Raw entries inspected before dropping unusable/malformed IDs. */
   inspected?: number;
+  entries?: { id: string; addedAt?: string }[];
 }
 
 export interface YouTubeProvider {
@@ -41,6 +42,7 @@ export interface YouTubeProvider {
 
 export interface RawChannel {
   id: string;
+  subscribedAt?: string;
   snippet?: { title?: string; description?: string; customUrl?: string };
   contentDetails?: { relatedPlaylists?: { uploads?: string } };
 }
@@ -70,6 +72,7 @@ export interface RawPlaylist { id: string; snippet?: { title?: string } }
 
 /** Account reads are bound to the credential supplied by the server, never a tool argument. */
 export interface AccountProvider {
+  currentChannelId(): Promise<string>;
   /** Authorised metadata lookup, including private owned-playlist videos when accessible. */
   videosList(ids: string[]): Promise<RawVideo[]>;
   likedVideosList(params: PageParams): Promise<AccountPage<RawVideo>>;

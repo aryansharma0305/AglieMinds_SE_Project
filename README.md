@@ -21,9 +21,9 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1, FR-2 and FR-3)
+## Current Status (FR-1 to FR-4)
 
-This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels** and **FR-3 Personalised Recommendations**.
+This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations** and **FR-4 Engagement Analysis**.
 The other features listed above are planned and not yet implemented.
 
 | Tool | Inputs | Purpose |
@@ -31,6 +31,7 @@ The other features listed above are planned and not yet implemented.
 | `find_similar_videos` | `video_ref` (ID or URL), optional `limit` (1-25, default 10), optional `language` (e.g. `en`) | Ranked videos with similar title/tag/description metadata, with scores, matched terms and coverage |
 | `find_similar_channels` | `channel_ref` (channel ID, @handle or channel URL), optional `limit` (1-25, default 10) | Ranked channels using channel title/description and a sample of recent uploads, with scores, matched terms and evidence limits |
 | `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
+| `analyze_engagement` | Required `sources`, optional `playlist_ids`, two `periods`, snapshot options | Distinct channel/category counts, duration statistics, labelled trends and comparisons |
 
 How it works: the seed video is resolved (`videos.list`), search terms are extracted from its metadata, up to
 100 unique candidates are gathered from at most 4 search pages (`search.list`), and a private Python worker ranks
@@ -163,13 +164,58 @@ API references: [liked videos](https://developers.google.com/youtube/v3/docs/vid
 [subscriptions](https://developers.google.com/youtube/v3/docs/subscriptions/list),
 [owned playlists](https://developers.google.com/youtube/v3/docs/playlists/list).
 
+### Engagement analysis (FR-4)
+
+```json
+{
+  "name": "analyze_engagement",
+  "arguments": {
+    "sources": ["likes", "subscriptions", "playlists"],
+    "periods": [
+      { "start": "2026-01-01T00:00:00Z", "end": "2026-02-01T00:00:00Z" },
+      { "start": "2026-02-01T00:00:00Z", "end": "2026-03-01T00:00:00Z" }
+    ]
+  }
+}
+```
+
+Uses FR-3's authorised sources, playlist ownership checks and inspection/page limits; no scoring
+worker or new dependencies are needed for the calculations. Combined likes/playlist summaries count
+each video once. Subscriptions remain a separate count and do not imply video views. Top ten channels
+and category IDs include percentages with the distinct-video denominator and missing-field counts.
+Known positive video lengths produce mean/median in seconds and five bins: `<=5m`, `>5-10m`,
+`>10-20m`, `>20-40m`, `>40m`. Unknown and nonpositive lengths are separate.
+
+Monthly trends use subscription creation dates, the earliest known playlist addition per distinct
+video, and **video publication dates for likes**, never inferred like dates or watch time. Periods
+must be ordered, non-overlapping UTC ranges with inclusive starts and exclusive ends. Each selected
+source reports counts, absolute change and percentage change relative to the first period; a zero
+baseline gives `percentage_change: null`. Missing dates or incomplete source reads give an unavailable
+comparison with a reason. Data gaps, fetched/excluded counts and source completeness remain visible.
+
+To save an aggregate snapshot, pass `save_snapshot: true` and `snapshot_consent: true`. Compare it
+on a later call using its returned `compare_snapshot_id` and `snapshot_consent: true`, with the same
+source/playlist selection. Saving/comparing verifies the active channel through authorised
+`channels.list(mine=true)`. Only aggregate video/subscription counts and scope metadata are retained
+in process memory, for **15 minutes**, with at most 100 snapshots; the oldest is evicted at capacity.
+Restarting the server clears them. No account collections are written to disk. First/current
+observation dates are shown, and incomplete snapshots are not treated as reliable comparisons.
+Count differences are observations, not claims about newly watched, deleted or earlier activity.
+The supplied SRS references DR-03 without defining its retention period; this implementation uses
+the explicit FR-8 account-data limit of 15 minutes rather than assuming longer storage.
+
+Live access has the same runtime-token setup and FR-6 limitations described above. Aggregate results
+reach your configured AI client under its own policy. The tool can save local snapshots with consent
+but never changes YouTube data. Timestamp references: [subscriptions](https://developers.google.com/youtube/v3/docs/subscriptions#snippet.publishedAt),
+[playlist items](https://developers.google.com/youtube/v3/docs/playlistItems#snippet.publishedAt).
+
 ## Running Locally
 
 ```bash
 npm install
 python3 -m venv .venv && .venv/bin/pip install -r worker/requirements.txt
 cp .env.example .env          # set YOUTUBE_PROVIDER=live and YOUTUBE_API_KEY for real data
-npm run smoke                 # offline stdio checks for all three tools, including error cases
+npm run smoke                 # offline stdio checks for discovery, recommendations and analysis
 ```
 
 Other scripts: `npm run dev` (run server), `npm run build && npm start`, `npm test` (Vitest), `npm run test:py` (worker tests).

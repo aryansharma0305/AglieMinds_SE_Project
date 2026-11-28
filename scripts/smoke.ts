@@ -1,5 +1,5 @@
 /**
- * Smoke test: spawns the MCP server over stdio and checks all three read-only tools.
+ * Smoke test: spawns the MCP server over stdio and checks discovery, recommendations and analysis.
  * Usage: npm run smoke   (uses offline fixtures and requires the Python worker dependencies)
  *        npm run smoke -- <video_ref>
  */
@@ -46,6 +46,12 @@ try {
     assert(result.source_signals.length > 0);
   }
   await call("recommend_videos", { sources: ["playlists"], playlist_ids: ["PLnotowned"] }, "INSUFFICIENT_DATA");
+  const analysis = await client.callTool({ name: "analyze_engagement", arguments: { sources: ["likes", "subscriptions", "playlists"] } });
+  assert(!analysis.isError);
+  const summary = JSON.parse((analysis.content as { text: string }[])[0]!.text);
+  assert.equal(summary.data.video_count, 4);
+  assert.equal(summary.data.subscription_count, 1);
+  console.log("analyze_engagement: distinct account counts [pass]");
 } finally {
   await client.close();
 }

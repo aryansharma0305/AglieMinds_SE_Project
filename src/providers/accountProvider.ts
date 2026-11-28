@@ -9,6 +9,12 @@ const pageResult = <T>(items: T[], nextPageToken?: string, inspected = items.len
 export class YouTubeAccountProvider implements AccountProvider {
   constructor(private accessToken: () => string | undefined, private fetchImpl: typeof fetch = fetch) {}
 
+  async currentChannelId(): Promise<string> {
+    const r = await this.get<{ items?: { id: string }[] }>("channels", { part: "id", mine: "true" });
+    if (r.items?.length !== 1 || !r.items[0]?.id) throw new AppError(ErrorCode.AUTH_REQUIRED, "Connect an account with a YouTube channel before saving or comparing snapshots.");
+    return r.items[0].id;
+  }
+
   private async get<T>(resource: string, params: Record<string, string | number | undefined>): Promise<T> {
     const token = this.accessToken();
     if (!token) throw new AppError(ErrorCode.AUTH_REQUIRED, "Connect a Google account with youtube.readonly access before using account sources.");
@@ -47,9 +53,9 @@ export class YouTubeAccountProvider implements AccountProvider {
   }
 
   async subscriptionsList(p: PageParams): Promise<AccountPage<RawChannel>> {
-    const page = await this.get<{ items?: { snippet?: { resourceId?: { channelId?: string }; title?: string; description?: string } }[]; nextPageToken?: string }>("subscriptions", { part: "snippet", mine: "true", ...p });
+    const page = await this.get<{ items?: { snippet?: { resourceId?: { channelId?: string }; title?: string; description?: string; publishedAt?: string } }[]; nextPageToken?: string }>("subscriptions", { part: "snippet", mine: "true", ...p });
     const items = page.items ?? [];
-    return pageResult(items.flatMap((item) => item.snippet?.resourceId?.channelId ? [{ id: item.snippet.resourceId.channelId, snippet: { title: item.snippet.title, description: item.snippet.description } }] : []), page.nextPageToken, items.length);
+    return pageResult(items.flatMap((item) => item.snippet?.resourceId?.channelId ? [{ id: item.snippet.resourceId.channelId, snippet: { title: item.snippet.title, description: item.snippet.description }, ...(item.snippet.publishedAt ? { subscribedAt: item.snippet.publishedAt } : {}) }] : []), page.nextPageToken, items.length);
   }
 
   async ownedPlaylistsList(p: PageParams): Promise<AccountPage<RawPlaylist>> {
@@ -59,9 +65,10 @@ export class YouTubeAccountProvider implements AccountProvider {
   }
 
   async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
-    const page = await this.get<{ items?: { contentDetails?: { videoId?: string } }[]; nextPageToken?: string }>("playlistItems", { part: "contentDetails", ...p });
+    const page = await this.get<{ items?: { contentDetails?: { videoId?: string }; snippet?: { publishedAt?: string } }[]; nextPageToken?: string }>("playlistItems", { part: "snippet,contentDetails", ...p });
     const items = page.items ?? [];
     const ids = items.flatMap((item) => item.contentDetails?.videoId ? [item.contentDetails.videoId] : []);
-    return { ids, nextPageToken: page.nextPageToken, ...(ids.length !== items.length ? { inspected: items.length } : {}) };
+    const entries = items.flatMap((item) => item.contentDetails?.videoId ? [{ id: item.contentDetails.videoId, addedAt: item.snippet?.publishedAt }] : []);
+    return { ids, nextPageToken: page.nextPageToken, ...(ids.length !== items.length ? { inspected: items.length } : {}), ...(entries.some((e) => e.addedAt) ? { entries } : {}) };
   }
 }
