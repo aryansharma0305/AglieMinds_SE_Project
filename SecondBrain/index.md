@@ -12,4 +12,8 @@ Stage 3: [[stage-3-plan]] - Jos's plan for FR-3 personalised recommendations.
 
 FR-3 checks and results: [[fr3-review]].
 
+Stage 4: [[stage-4-plan]] - Jos's plan for FR-4 engagement analysis.
+
+FR-4 checks and results: [[fr4-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

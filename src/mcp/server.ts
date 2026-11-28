@@ -9,6 +9,7 @@ import type { DiscoveryService } from "../services/discovery.js";
 import type { ChannelDiscoveryService } from "../services/channels.js";
 import type { RecommendationService } from "../services/recommendations.js";
 import { SOURCE_NAMES } from "../services/accountProfile.js";
+import { validPeriods, type EngagementService } from "../services/engagement.js";
 
 export const SERVER_NAME = "youtube-video-intelligence";
 export const SERVER_VERSION = "0.1.0";
@@ -41,7 +42,18 @@ export const RecommendVideosInput = z.strictObject({
   .refine((args) => !args.playlist_ids || args.sources.includes("playlists"), { message: "Select the playlists source when supplying playlist IDs." })
   .refine((args) => !args.playlist_ids || new Set(args.playlist_ids).size === args.playlist_ids.length, { message: "Select each playlist only once." });
 
-export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService, recommendations?: RecommendationService): McpServer {
+export const AnalyzeEngagementInput = z.strictObject({
+  sources: RecommendVideosInput.shape.sources,
+  playlist_ids: RecommendVideosInput.shape.playlist_ids,
+  periods: z.array(z.strictObject({ start: z.iso.datetime(), end: z.iso.datetime() })).length(2).optional(),
+  save_snapshot: z.boolean().default(false),
+  compare_snapshot_id: z.uuid().optional(),
+  snapshot_consent: z.boolean().default(false),
+}).refine((args) => RecommendVideosInput.safeParse({ sources: args.sources, playlist_ids: args.playlist_ids }).success, { message: "Select unique sources and up to five unique owned playlists; playlist IDs require the playlists source." })
+  .refine((args) => !args.periods || validPeriods(args.periods), { message: "Supply two ordered non-overlapping UTC periods. Starts are inclusive; ends are exclusive." })
+  .refine((args) => !(args.save_snapshot || args.compare_snapshot_id) || args.snapshot_consent, { message: "Saving or comparing snapshots requires explicit snapshot_consent." });
+
+export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService, recommendations?: RecommendationService, engagement?: EngagementService): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { capabilities: { tools: {} } });
 
   server.registerTool(
@@ -108,6 +120,28 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
         const e = toAppError(error);
         // Account collection contents, queries and upstream error bodies never enter logs.
         logger.warn("tool error", { request_id: ctx.requestId, tool: "recommend_videos", error_code: e.code });
+        return errorResult(ctx, e);
+      }
+    },
+  );
+
+  if (engagement) server.registerTool(
+    "analyze_engagement",
+    {
+      title: "Analyse my YouTube interests",
+      description: "Summarise selected authorised likes, subscriptions and owned playlists: distinct counts, duration groups and labelled metadata trends. Optional UTC period comparisons. Never measures watch time or invents like dates. Snapshots require explicit consent, retain aggregate counts in local memory for 15 minutes, and are bound to the active account. Metadata reaches your AI client under its own policy.",
+      inputSchema: AnalyzeEngagementInput,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args: z.infer<typeof AnalyzeEngagementInput>): Promise<CallToolResult> => {
+      const ctx = new RequestContext();
+      try {
+        const out = await engagement.analyze(ctx, args);
+        logger.info("tool ok", { request_id: ctx.requestId, tool: "analyze_engagement", ms: Date.now() - ctx.startedAt });
+        return okResult(ctx, out.data, out.coverage);
+      } catch (error) {
+        const e = toAppError(error);
+        logger.warn("tool error", { request_id: ctx.requestId, tool: "analyze_engagement", error_code: e.code });
         return errorResult(ctx, e);
       }
     },

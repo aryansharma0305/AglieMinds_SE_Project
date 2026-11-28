@@ -1,14 +1,16 @@
 import { AppError } from "../core/errors.js";
 import { SOURCE_UNAVAILABLE_REASONS } from "../providers/youtubeErrors.js";
-import type { AccountPage, AccountProvider, PageParams, RawPlaylist } from "../providers/types.js";
+import type { AccountPage, AccountProvider, PageParams, RawChannel, RawPlaylist } from "../providers/types.js";
 import type { ProfileScorer, ProfileSource } from "../worker/scoringClient.js";
 import { normaliseVideo, videoText, type Video } from "./catalog.js";
 
 export const SOURCE_NAMES = ["likes", "subscriptions", "playlists"] as const;
 export type SourceName = typeof SOURCE_NAMES[number];
-export interface RecommendationInput {
+export interface AccountSelection {
   sources: SourceName[];
   playlist_ids?: string[];
+}
+export interface RecommendationInput extends AccountSelection {
   topic?: string;
   language?: string;
   limit: number;
@@ -64,11 +66,13 @@ async function collectPages<T>(read: (p: PageParams) => Promise<AccountPage<T>>,
 }
 
 /** Private per-call profile only; no account collections are persisted or returned. */
-export async function collectAccountProfile(account: AccountProvider, scorer: ProfileScorer, args: RecommendationInput) {
+export async function collectAccountProfile(account: AccountProvider, scorer: Pick<ProfileScorer, "keywords"> | null, args: AccountSelection) {
   const sources: ProfileSource[] = [];
   const evidence: SourceEvidence[] = [];
   const excluded = new Set<string>();
   const searchTerms: string[][] = [];
+  const records = { likes: new Map<string, Video>(), subscriptions: new Map<string, RawChannel>(), playlists: new Map<string, Video>() };
+  const playlistDates = new Map<string, string>();
   for (const source of SOURCE_NAMES) {
     const summary: SourceEvidence = { source, status: "not_selected", examined: 0, used: 0, duplicates: 0, unavailable: 0, missing_metadata: 0, capped: false, weight: 0 };
     evidence.push(summary);
@@ -84,12 +88,17 @@ export async function collectAccountProfile(account: AccountProvider, scorer: Pr
       Object.assign(summary, { examined: page.examined, capped: page.capped, unavailable: page.unavailable });
       for (const video of page.items) {
         excluded.add(video.id);
-        add(video.id, videoText(normaliseVideo(video)));
+        const normalised = normaliseVideo(video);
+        if (!records.likes.has(video.id)) records.likes.set(video.id, normalised);
+        add(video.id, videoText(normalised));
       }
     } else if (source === "subscriptions") {
       const page = await collectPages((p) => account.subscriptionsList(p), 100);
       Object.assign(summary, { examined: page.examined, capped: page.capped, unavailable: page.unavailable });
-      for (const channel of page.items) add(channel.id, `${channel.snippet?.title ?? ""} ${channel.snippet?.description ?? ""}`);
+      for (const channel of page.items) {
+        if (!records.subscriptions.has(channel.id)) records.subscriptions.set(channel.id, channel);
+        add(channel.id, `${channel.snippet?.title ?? ""} ${channel.snippet?.description ?? ""}`);
+      }
     } else {
       // Verify selection against mine=true. Without explicit IDs, use the first five owned lists.
       const wanted = args.playlist_ids ? new Set(args.playlist_ids) : null;
@@ -132,6 +141,10 @@ export async function collectAccountProfile(account: AccountProvider, scorer: Pr
         summary.playlists_examined++;
         const page = await collectPages(async (p) => {
           const r = await account.playlistItemsList({ ...p, playlistId: playlist.id });
+          for (const entry of r.entries ?? []) {
+            const old = playlistDates.get(entry.id);
+            if (r.ids.slice(0, p.maxResults).includes(entry.id) && entry.addedAt && Number.isFinite(Date.parse(entry.addedAt)) && (!old || Date.parse(entry.addedAt) < Date.parse(old))) playlistDates.set(entry.id, entry.addedAt);
+          }
           return { items: r.ids, nextPageToken: r.nextPageToken, inspected: r.inspected };
         }, 100);
         summary.examined += page.examined;
@@ -153,22 +166,22 @@ export async function collectAccountProfile(account: AccountProvider, scorer: Pr
         summary.unavailable += unique.length - videos.size;
         for (const id of unique) {
           const v = videos.get(id);
-          if (v) add(id, videoText(v));
+          if (v) { if (!records.playlists.has(id)) records.playlists.set(id, v); add(id, videoText(v)); }
         }
       }
     }
     const usable = [...docs].filter(([, text]) => text.length > 0);
     summary.missing_metadata = docs.size - usable.length;
-    const terms = await scorer.keywords(usable.map(([, text]) => text).join(" "), 3);
-    if (usable.length && terms.length) {
+    const terms = scorer ? await scorer.keywords(usable.map(([, text]) => text).join(" "), 3) : [];
+    if (scorer ? usable.length && terms.length : records[source].size > 0) {
       summary.status = "contributing";
-      summary.used = usable.length;
-      sources.push({ id: source, docs: usable.map(([, text], index) => ({ id: `${source}:${index}`, text })) });
+      summary.used = scorer ? usable.length : records[source].size;
+      if (scorer) sources.push({ id: source, docs: usable.map(([, text], index) => ({ id: `${source}:${index}`, text })) });
       searchTerms.push(terms);
     } else summary.status = summary.unavailable ? "unavailable" : "empty";
   }
-  for (const summary of evidence) if (summary.status === "contributing") summary.weight = 1 / sources.length;
+  for (const summary of evidence) if (summary.status === "contributing" && sources.length) summary.weight = 1 / sources.length;
   // Interleave each source's terms so discovery is not dominated by the largest collection.
   const terms = [...new Set(Array.from({ length: 3 }, (_, index) => searchTerms.flatMap((group) => group[index] ?? [])).flat())];
-  return { sources, evidence, excluded, terms };
+  return { sources, evidence, excluded, terms, records, playlistDates };
 }

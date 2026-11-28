@@ -9,10 +9,12 @@ interface FixtureData {
   /** Video IDs in uploads-playlist order (newest first), including unavailable entries. */
   uploadPlaylists?: Record<string, string[]>;
   account?: {
+    channelId?: string;
     likedVideoIds?: string[];
     subscriptions?: RawChannel[];
     playlists?: RawPlaylist[];
     playlistItems?: Record<string, string[]>;
+    playlistAddedAt?: Record<string, Record<string, string>>;
   };
 }
 
@@ -36,6 +38,8 @@ export class FixtureProvider implements ChannelProvider, AccountProvider {
     const set = new Set(ids);
     return this.videos.filter((v) => set.has(v.id));
   }
+
+  async currentChannelId(): Promise<string> { return this.account.channelId ?? "UCfixtureaccount"; }
 
   /** Keyword-overlap search, deterministic order, paged by offset. */
   async searchVideos(p: SearchParams): Promise<SearchPage> {
@@ -65,7 +69,9 @@ export class FixtureProvider implements ChannelProvider, AccountProvider {
   }
 
   async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
-    return this.page(this.account.playlistItems?.[p.playlistId] ?? this.uploadPlaylists[p.playlistId] ?? [], p.maxResults, p.pageToken);
+    const page = this.page(this.account.playlistItems?.[p.playlistId] ?? this.uploadPlaylists[p.playlistId] ?? [], p.maxResults, p.pageToken);
+    const dates = this.account.playlistAddedAt?.[p.playlistId];
+    return dates ? { ...page, entries: page.ids.map((id) => ({ id, addedAt: dates[id] })) } : page;
   }
 
   async likedVideosList(p: PageParams): Promise<AccountPage<RawVideo>> {
