@@ -40,7 +40,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) throw new Error(`Invalid configuration in: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
   const env = parsed.data;
   if (env.YOUTUBE_PROVIDER === "live" && !env.YOUTUBE_API_KEY) throw new Error("YOUTUBE_API_KEY is required when YOUTUBE_PROVIDER=live");
-  if (env.YOUTUBE_PROVIDER === "live" && env.YOUTUBE_ACCESS_TOKEN && env.MCP_TRANSPORT === "http" && !["127.0.0.1", "::1"].includes(env.MCP_HTTP_HOST)) {
+  if (env.YOUTUBE_PROVIDER === "live" && env.MCP_TRANSPORT === "http" && !["127.0.0.1", "::1"].includes(env.MCP_HTTP_HOST)) {
     throw new Error("Live account access over HTTP requires a loopback host (127.0.0.1 or ::1). Use stdio or bind locally.");
   }
   return env;

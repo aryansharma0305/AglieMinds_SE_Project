@@ -19,16 +19,16 @@ export class YouTubePlaylistWriter implements PlaylistWriter {
   readonly name = "youtube-data-api-v3";
   constructor(private tokens: WriteTokens, private fetchImpl: typeof fetch = fetch) {}
 
-  async insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }) {
+  async insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }, beforeWrite?: () => void) {
     const r = await this.call<{ id?: string }>("POST", "playlists", { part: "snippet,status" },
-      { snippet: { title: p.title, description: p.description }, status: { privacyStatus: p.privacyStatus } });
+      { snippet: { title: p.title, description: p.description }, status: { privacyStatus: p.privacyStatus } }, beforeWrite);
     if (!r.id) throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube did not confirm the new playlist.", { reason: "network_uncertain" });
     return { id: r.id };
   }
 
-  async insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }) {
+  async insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }, beforeWrite?: () => void) {
     const r = await this.call<{ id?: string }>("POST", "playlistItems", { part: "snippet" },
-      { snippet: { playlistId: p.playlistId, position: p.position, resourceId: { kind: "youtube#video", videoId: p.videoId } } });
+      { snippet: { playlistId: p.playlistId, position: p.position, resourceId: { kind: "youtube#video", videoId: p.videoId } } }, beforeWrite);
     if (!r.id) throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube did not confirm the playlist item.", { reason: "network_uncertain" });
     return { id: r.id };
   }
@@ -54,12 +54,13 @@ export class YouTubePlaylistWriter implements PlaylistWriter {
     return ids;
   }
 
-  private async call<T>(method: "GET" | "POST", resource: string, params: Record<string, string | number | undefined>, body?: unknown): Promise<T> {
+  private async call<T>(method: "GET" | "POST", resource: string, params: Record<string, string | number | undefined>, body?: unknown, beforeWrite?: () => void): Promise<T> {
     const url = new URL(`${BASE}/${resource}`);
     for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
     let token = await this.tokens.accessToken();
     if (!token) throw new AppError(ErrorCode.AUTH_REQUIRED, "No YouTube account is connected. Call start_authorisation with access_mode 'curate'.");
     for (let attempt = 0; attempt < 2; attempt++) {
+      beforeWrite?.();
       let res: Response;
       try {
         res = await this.fetchImpl(url, {
@@ -107,7 +108,8 @@ export class FixturePlaylistWriter implements PlaylistWriter {
   private itemInserts = 0;
   private seq = 0;
 
-  async insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }) {
+  async insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }, beforeWrite?: () => void) {
+    beforeWrite?.();
     if (this.faults.playlistInsert === "fail") throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube rejected this playlist step.", { reason: "http_500" });
     this.writes++;
     const id = `PLfixturecreated${++this.seq}`;
@@ -115,7 +117,8 @@ export class FixturePlaylistWriter implements PlaylistWriter {
     return { id };
   }
 
-  async insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }) {
+  async insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }, beforeWrite?: () => void) {
+    beforeWrite?.();
     const n = ++this.itemInserts;
     const pl = this.playlists.get(p.playlistId);
     if (!pl) throw new AppError(ErrorCode.PROVIDER_FAILURE, "Playlist not found.", { reason: "playlistNotFound" });

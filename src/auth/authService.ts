@@ -20,6 +20,7 @@ interface PendingAuthorisation {
   mode: AccessMode;
   createdAt: number;
   used: boolean;
+  generation: number;
 }
 
 interface ActiveAccount {
@@ -34,11 +35,13 @@ interface ActiveAccount {
   saved: boolean;
 }
 
-export interface ConnectedAccount { channelId: string; channelTitle: string | null; mode: AccessMode }
+export interface ConnectedAccount { channelId: string; channelTitle: string | null; mode: AccessMode; generation?: number }
 
 /** What FR-5 (and other account features) need from FR-6. */
 export interface AccountAccess {
   requireAccount(mode: AccessMode): Promise<ConnectedAccount>;
+  /** Synchronous check immediately before a write, after token lookup/refresh. */
+  assertCurrent?(account: ConnectedAccount): void;
 }
 
 export interface ConsentView {
@@ -62,6 +65,9 @@ export class AuthService implements AccountAccess {
   private refreshing: Promise<string> | null = null;
   private disconnectListeners: ((channelId: string | null) => void)[] = [];
   private lastWarning: string | null = null;
+  private generation = 0;
+  private disconnecting = false;
+  private storeWork: Promise<unknown> = Promise.resolve();
 
   constructor(
     private oauth: OAuthClient,
@@ -98,6 +104,7 @@ export class AuthService implements AccountAccess {
 
   /** Starts consent: returns the local consent page (IF-02), which links on to Google. */
   async startAuthorisation(mode: AccessMode) {
+    const generation = this.generation;
     if (!this.oauth.configured) throw new AppError(ErrorCode.CONFIGURATION_REQUIRED,
       "Google sign-in is not configured. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET for a Desktop OAuth client, then restart the server.");
     await this.restore();
@@ -105,7 +112,8 @@ export class AuthService implements AccountAccess {
       "This account is already connected with curate access, which includes read access. Use disconnect_account first to reduce access.");
     this.pruneExpired();
     const base = await this.web.ensureStarted();
-    const p: PendingAuthorisation = { id: randomToken(16), state: randomToken(32), verifier: randomToken(48), mode, createdAt: this.now(), used: false };
+    if (this.disconnecting || generation !== this.generation) throw this.notConnected();
+    const p: PendingAuthorisation = { id: randomToken(16), state: randomToken(32), verifier: randomToken(48), mode, createdAt: this.now(), used: false, generation };
     this.pending.set(p.id, p);
     const consentUrl = `${base}/consent/${p.id}`;
     const opened = await this.openBrowser(consentUrl);
@@ -172,6 +180,10 @@ export class AuthService implements AccountAccess {
 
     // NFR-SEC-02: switching to a different account requires disconnecting first.
     await this.restore();
+    if (this.disconnecting || p.generation !== this.generation) {
+      await this.oauth.revoke(tokens.refresh_token ?? tokens.access_token);
+      return fail("This sign-in was cancelled by disconnect. Start a new connection if needed.");
+    }
     if (this.account && this.account.channelId !== (channel?.id ?? null)) {
       await this.oauth.revoke(tokens.refresh_token ?? tokens.access_token);
       return fail("A different YouTube account is already connected. Disconnect it first (disconnect_account), then connect the new one.");
@@ -182,12 +194,17 @@ export class AuthService implements AccountAccess {
       await this.oauth.revoke(tokens.access_token);
       return fail("Google did not return long-lived access. Remove this app from your Google account connections and try again.");
     }
+    const installedGeneration = ++this.generation;
     this.account = {
       channelId: channel?.id ?? null, channelTitle: channel?.title ?? null, scopes, mode: granted,
       connectedAt: new Date(this.now()).toISOString(), refreshToken,
       accessToken: tokens.access_token, accessExpiresAt: this.now() + tokens.expires_in * 1000, saved: false,
     };
     await this.persist();
+    if (this.disconnecting || installedGeneration !== this.generation) {
+      await this.oauth.revoke(tokens.refresh_token ?? tokens.access_token);
+      return fail("This sign-in was cancelled by disconnect. Start a new connection if needed.");
+    }
     const channelNote = channel ? `YouTube channel "${channel.title}" is connected` : "Your Google account is connected, but it has no YouTube channel yet";
     return { ok: true, title: "Connected", message: `${channelNote} with ${granted === "curate" ? "playlist-management" : "read-only"} access. You can close this page and return to your AI client.` };
   }
@@ -195,6 +212,7 @@ export class AuthService implements AccountAccess {
   /** Access token for account reads. undefined when not connected. Refreshes at most once per call (FR-6.4). */
   async accessToken(): Promise<string | undefined> {
     await this.restore();
+    if (this.disconnecting) return undefined;
     const a = this.account;
     if (!a) return undefined;
     if (a.accessToken && a.accessExpiresAt - EXPIRY_SKEW_MS > this.now()) return a.accessToken;
@@ -211,32 +229,43 @@ export class AuthService implements AccountAccess {
 
   async requireAccount(mode: AccessMode): Promise<ConnectedAccount> {
     await this.restore();
+    if (this.disconnecting) throw this.notConnected(mode);
     const a = this.account;
     if (!a) throw this.notConnected(mode);
     if (mode === "curate" && a.mode !== "curate") throw new AppError(ErrorCode.SCOPE_REQUIRED,
       "Creating playlists needs playlist-management access. Call start_authorisation with access_mode 'curate' and have the user approve it.");
     if (!a.channelId) throw new AppError(ErrorCode.CHANNEL_REQUIRED,
       "The connected Google account has no YouTube channel. Create a channel at https://www.youtube.com/create_channel, then try again.");
-    return { channelId: a.channelId, channelTitle: a.channelTitle, mode: a.mode };
+    return { channelId: a.channelId, channelTitle: a.channelTitle, mode: a.mode, generation: this.generation };
+  }
+
+  assertCurrent(expected: ConnectedAccount) {
+    if (this.disconnecting || !this.account || this.account.channelId !== expected.channelId || this.account.mode !== "curate" || this.generation !== expected.generation) {
+      throw new AppError(ErrorCode.AUTH_REQUIRED, "Account access changed or disconnected. Connect again and approve a new preview before writing.");
+    }
   }
 
   /** FR-6.5: revoke when reachable, delete local credentials and account records, invalidate approvals. */
   async disconnect() {
-    await this.restore();
-    const a = this.account;
+    if (this.disconnecting) throw this.notConnected();
+    this.disconnecting = true;
+    this.generation++;
     this.pending.clear();
-    if (!a) {
-      await this.store.clear();
-      return { was_connected: false, local_data_deleted: true, remote_revocation: "not_needed" as const };
-    }
-    const revoked = await this.oauth.revoke(a.refreshToken);
-    await this.forget(a.channelId);
-    return {
-      was_connected: true,
-      local_data_deleted: true,
-      remote_revocation: revoked ? "revoked" as const : "failed" as const,
-      ...(revoked ? {} : { revocation_url: GOOGLE_REVOCATION_URL, next_step: "Google could not be reached to revoke access. Local data was deleted; remove the app manually at revocation_url." }),
-    };
+    try {
+      await this.restore();
+      const a = this.account;
+      await this.forget(a?.channelId ?? null);
+      if (!a) {
+        return { was_connected: false, local_data_deleted: true, remote_revocation: "not_needed" as const };
+      }
+      const revoked = await this.oauth.revoke(a.refreshToken);
+      return {
+        was_connected: true,
+        local_data_deleted: true,
+        remote_revocation: revoked ? "revoked" as const : "failed" as const,
+        ...(revoked ? {} : { revocation_url: GOOGLE_REVOCATION_URL, next_step: "Google could not be reached to revoke access. Local data was deleted; remove the app manually at revocation_url." }),
+      };
+    } finally { this.disconnecting = false; }
   }
 
   private notConnected(mode: AccessMode = "read") {
@@ -246,15 +275,17 @@ export class AuthService implements AccountAccess {
   private async refresh(): Promise<string> {
     if (this.refreshing) return this.refreshing;
     const a = this.account!;
+    const generation = this.generation;
     this.refreshing = (async () => {
       try {
         const t = await this.oauth.refresh(a.refreshToken);
+        if (this.disconnecting || this.account !== a || this.generation !== generation) throw this.notConnected();
         a.accessToken = t.access_token;
         a.accessExpiresAt = this.now() + t.expires_in * 1000;
         if (t.refresh_token && t.refresh_token !== a.refreshToken) { a.refreshToken = t.refresh_token; await this.persist(); }
         return t.access_token;
       } catch (err) {
-        if (err instanceof AppError && err.reason === "invalid_grant") {
+        if (err instanceof AppError && err.reason === "invalid_grant" && this.account === a && this.generation === generation) {
           // FR-6.4: invalid or revoked refresh credentials clear active access and require renewed consent.
           await this.forget(a.channelId);
           this.lastWarning = "The previous Google access expired or was revoked, so it was cleared. Connect again to continue.";
@@ -268,17 +299,27 @@ export class AuthService implements AccountAccess {
   }
 
   private async forget(channelId: string | null) {
+    this.generation++;
     this.account = null;
     this.refreshing = null;
-    await this.store.clear().catch(() => logger.warn("credential store clear failed"));
     for (const listener of this.disconnectListeners) listener(channelId);
+    await this.withStore(() => this.store.clear()).catch(() => logger.warn("credential store clear failed"));
+  }
+
+  private withStore<T>(action: () => Promise<T>): Promise<T> {
+    const work = this.storeWork.then(action, action);
+    this.storeWork = work.then(() => undefined, () => undefined);
+    return work;
   }
 
   private async persist() {
     const a = this.account;
     if (!a || !this.store.persistent) return;
     try {
-      await this.store.save({ refresh_token: a.refreshToken, scopes: a.scopes, mode: a.mode, channel_id: a.channelId, channel_title: a.channelTitle, connected_at: a.connectedAt });
+      await this.withStore(async () => {
+        if (this.account !== a || this.disconnecting) return;
+        await this.store.save({ refresh_token: a.refreshToken, scopes: a.scopes, mode: a.mode, channel_id: a.channelId, channel_title: a.channelTitle, connected_at: a.connectedAt });
+      });
       a.saved = true;
       this.lastWarning = null;
     } catch {
@@ -291,10 +332,11 @@ export class AuthService implements AccountAccess {
   private async restore() {
     if (this.restored) return;
     this.restored = true;
+    const generation = this.generation;
     try {
-      const s = await this.store.load();
+      const s = await this.withStore(() => this.store.load());
       const mode = s ? modeOf(s.scopes) : null;
-      if (s && mode && !this.account) {
+      if (s && mode && !this.account && generation === this.generation) {
         this.account = { channelId: s.channel_id, channelTitle: s.channel_title, scopes: s.scopes, mode, connectedAt: s.connected_at, refreshToken: s.refresh_token, accessExpiresAt: 0, saved: true };
       }
     } catch {

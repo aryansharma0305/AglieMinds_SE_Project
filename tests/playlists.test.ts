@@ -5,7 +5,7 @@ import { noBrowser } from "../src/auth/browser.js";
 import { RequestContext } from "../src/core/context.js";
 import { AppError, ErrorCode } from "../src/core/errors.js";
 import { FixtureProvider } from "../src/providers/fixtureProvider.js";
-import { FixturePlaylistWriter } from "../src/providers/playlistWriter.js";
+import { FixturePlaylistWriter, YouTubePlaylistWriter } from "../src/providers/playlistWriter.js";
 import type { RawVideo } from "../src/providers/types.js";
 import type { QuotaGate } from "../src/quota/quotaGate.js";
 import { PROPOSAL_TTL_MS, PlaylistService, type ProposeInput } from "../src/services/playlists.js";
@@ -67,6 +67,47 @@ async function userDecides(s: S, proposalId: string, revision: number, action: "
   return { token, decision: s.svc.decide(token, page.csrf!, action) };
 }
 const errorCode = (p: Promise<unknown>) => p.then(() => "ok", (e: AppError) => e.code);
+
+it.each(["expiry", "disconnect", "account change"])("blocks writes when %s occurs during the quota check", async (kind) => {
+  let duringQuota = () => {};
+  const s = setup({ quota: { reserve: async () => duringQuota() } });
+  const p = await propose(s);
+  await userDecides(s, p.proposal_id, 1);
+  duringQuota = () => {
+    if (kind === "expiry") s.advance(PROPOSAL_TTL_MS);
+    else if (kind === "disconnect") { s.setAccount(null); s.svc.forgetAccount(ME.channelId); }
+    else s.setAccount({ ...ME, channelId: "other-account" });
+  };
+  await s.svc.create(s.ctx(), { proposal_id: p.proposal_id, revision: 1, idempotency_key: "review-write-guard" }).catch(() => undefined);
+  expect(s.writer.writes).toBe(0);
+});
+
+it("stops remaining items when disconnect occurs after the first item write", async () => {
+  const s = setup();
+  const p = await propose(s);
+  await userDecides(s, p.proposal_id, 1);
+  const insert = s.writer.insertPlaylistItem.bind(s.writer);
+  s.writer.insertPlaylistItem = async (...args) => {
+    const result = await insert(...args);
+    s.setAccount(null); s.svc.forgetAccount(ME.channelId);
+    return result;
+  };
+  await s.svc.create(s.ctx(), { proposal_id: p.proposal_id, revision: 1, idempotency_key: "review-item-guard" });
+  expect(s.writer.writes).toBe(2);
+});
+
+it("checks the write guard after async token retrieval before dispatching the request", async () => {
+  let valid = true;
+  let requests = 0;
+  const writer = new YouTubePlaylistWriter({
+    accessToken: async () => { valid = false; return "test-token"; },
+    refreshAfterRejection: async () => "unused-token",
+  }, async () => { requests++; return Response.json({ id: "must-not-create" }); });
+  await expect(writer.insertPlaylist({ title: "test", description: "", privacyStatus: "private" }, () => {
+    if (!valid) throw new AppError(ErrorCode.APPROVAL_REQUIRED, "invalidated");
+  })).rejects.toMatchObject({ code: "APPROVAL_REQUIRED" });
+  expect(requests).toBe(0);
+});
 
 describe("FR-5.1 to 5.5 proposals", () => {
   it("fits every limit, keeps only eligible videos and orders by similarity (AT-05)", async () => {

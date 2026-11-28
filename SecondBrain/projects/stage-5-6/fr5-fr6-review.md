@@ -22,3 +22,5 @@ Resume was harder than i thought. If youtube doesnt reply for one item we dont k
 - proposals/operations are in memory, mongo later
 - quota is a dummy gate till Jos does FR-8
 - keychain inside docker - still need to sit with Karan
+
+**Security follow-up (2026-11-29)** - Live MCP HTTP now requires loopback even without the legacy token. Disconnect cancels in-flight sign-in and stale credential saves. Playlist creation/resume checks the account session and consumed approval before each write, including after async token retrieval/refresh. Requests already sent to YouTube can still finish; later writes stop. Eight regression tests were added: all 210 TypeScript tests, typecheck, build and offline smoke passed. The original three review blockers were checked again and are addressed; the pending integration work above is unchanged.

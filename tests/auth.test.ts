@@ -225,11 +225,57 @@ describe("NFR-SEC-01 credential storage", () => {
 });
 
 describe("FR-6 configuration", () => {
+  it("rejects non-loopback MCP HTTP even without a legacy access token", () => {
+    expect(() => loadEnv({ YOUTUBE_PROVIDER: "live", YOUTUBE_API_KEY: "test-key", MCP_TRANSPORT: "http", MCP_HTTP_HOST: "0.0.0.0" })).toThrow(/loopback/i);
+  });
   it("treats empty values copied from .env.example as unset instead of failing startup (regression)", () => {
     const env = loadEnv({ GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "  ", PLAYLIST_REGION: "in" });
     expect(env).toMatchObject({ GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined, PLAYLIST_REGION: "IN", LOCAL_WEB_HOST: "127.0.0.1", AUTO_OPEN_BROWSER: true });
     expect(() => loadEnv({ LOCAL_WEB_HOST: "0.0.0.0" })).toThrow(/LOCAL_WEB_HOST/);
   });
+});
+
+it("disconnect cancels a callback already exchanging its code and revokes its late tokens", async () => {
+  const { auth, oauth, store } = setup();
+  const c = await consent(auth, "curate");
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const waiting = new Promise<void>((r) => { entered = r; });
+  const exchange = oauth.exchangeCode.bind(oauth);
+  vi.spyOn(oauth, "exchangeCode").mockImplementation(async (p) => { const tokens = await exchange(p); entered(); await gate; return tokens; });
+  const callback = auth.handleCallback({ state: c.state, code: c.code });
+  await waiting;
+  await auth.disconnect();
+  release();
+  expect((await callback).ok).toBe(false);
+  expect((await auth.status()).connected).toBe(false);
+  expect(await store.load()).toBeNull();
+  expect(oauth.revoked).toHaveLength(1);
+});
+
+it("disconnect clears a credential save already in flight before returning", async () => {
+  let saved: StoredAccount | null = null;
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const waiting = new Promise<void>((r) => { entered = r; });
+  const store: CredentialStore = {
+    kind: "keychain", persistent: true,
+    load: async () => saved,
+    save: async (value) => { entered(); await gate; saved = value; },
+    clear: async () => { saved = null; },
+  };
+  const { auth } = setup({ store });
+  const c = await consent(auth, "curate");
+  const callback = auth.handleCallback({ state: c.state, code: c.code });
+  await waiting;
+  const disconnected = auth.disconnect();
+  release();
+  await disconnected;
+  expect((await callback).ok).toBe(false);
+  expect(saved).toBeNull();
+  expect((await auth.status()).connected).toBe(false);
 });
 
 describe("GoogleOAuthClient error handling", () => {

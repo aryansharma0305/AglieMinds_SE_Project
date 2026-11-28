@@ -76,9 +76,9 @@ export type PlaylistPrivacy = "private" | "unlisted" | "public";
 export interface PlaylistWriter {
   readonly name: string;
   /** playlists.insert */
-  insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }): Promise<{ id: string }>;
+  insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }, beforeWrite?: () => void): Promise<{ id: string }>;
   /** playlistItems.insert at an explicit position. */
-  insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }): Promise<{ id: string }>;
+  insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }, beforeWrite?: () => void): Promise<{ id: string }>;
   /** playlists.list id=...; null when the playlist is not visible to the connected account. */
   getPlaylist(id: string): Promise<{ id: string; title: string; description: string; privacyStatus: string } | null>;
   /** playlistItems.list for an owned playlist; video IDs in playlist order. */

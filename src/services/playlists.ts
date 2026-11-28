@@ -316,8 +316,9 @@ export class PlaylistService {
     }
 
     try {
+      const guard = await this.writeGuard(account, p, approval, op);
       op.writes_attempted++;
-      const pl = await this.d.writer.insertPlaylist({ title: p.title, description: p.description, privacyStatus: p.privacy });
+      const pl = await this.d.writer.insertPlaylist({ title: p.title, description: p.description, privacyStatus: p.privacy }, guard);
       op.playlist_id = pl.id;
     } catch (err) {
       if (err instanceof AppError && err.reason === "network_uncertain") {
@@ -328,7 +329,7 @@ export class PlaylistService {
       return this.failBeforeWrite(op, err);
     }
 
-    await this.addItems(ctx, op, p.items.map((i) => i.video_id), op.approved_video_ids);
+    await this.addItems(ctx, () => this.writeGuard(account, p, approval, op), op, p.items.map((i) => i.video_id), op.approved_video_ids);
     await this.verify(op);
     return this.result(op, ctx);
   }
@@ -422,7 +423,7 @@ export class PlaylistService {
     try { present = await this.d.writer.listPlaylistItems(op.playlist_id!); }
     catch (err) { this.setError(op, "uncertain", err); return this.result(op, ctx); }
     const presentSet = new Set(present);
-    await this.addItems(ctx, op, p.items.map((i) => i.video_id).filter((id) => !presentSet.has(id)), p.approved_order ?? op.approved_video_ids, present);
+    await this.addItems(ctx, () => this.writeGuard(account, p, approval, op), op, p.items.map((i) => i.video_id).filter((id) => !presentSet.has(id)), p.approved_order ?? op.approved_video_ids, present);
     await this.verify(op);
     return this.result(op, ctx);
   }
@@ -476,7 +477,28 @@ export class PlaylistService {
     }
   }
 
-  private async addItems(ctx: RequestContext, op: Operation, toAdd: string[], order: string[], present: string[] = []) {
+  private async writeGuard(account: ConnectedAccount, p: Proposal, approval: Approval, op: Operation): Promise<() => void> {
+    const current = await this.d.access.requireAccount("curate");
+    if (current.channelId !== account.channelId || current.generation !== account.generation) {
+      throw new AppError(ErrorCode.AUTH_REQUIRED, "The connected account changed. Approve a new preview before writing.");
+    }
+    const guard = () => {
+      this.d.access.assertCurrent?.(account);
+      if (this.store.getOperation(account.channelId, op.operation_id) !== op || this.store.approvalFor(account.channelId, p.proposal_id, p.revision) !== approval || approval.state !== "used") {
+        throw new AppError(ErrorCode.APPROVAL_REQUIRED, "The operation or approval was invalidated. Approve a new preview before writing.");
+      }
+      if (this.now() >= p.expires_at || this.now() >= approval.expires_at) {
+        throw new AppError(ErrorCode.APPROVAL_EXPIRED, "The approval expired before writing. Approve a new preview to continue.");
+      }
+      if (approval.fingerprint !== p.fingerprint || fingerprintOf(p) !== p.fingerprint) {
+        throw new AppError(ErrorCode.APPROVAL_CHANGED, "The approved preview changed. Approve a new preview before writing.");
+      }
+    };
+    guard();
+    return guard;
+  }
+
+  private async addItems(ctx: RequestContext, check: () => Promise<() => void>, op: Operation, toAdd: string[], order: string[], present: string[] = []) {
     const current = [...present];
     for (const videoId of toAdd) {
       // Place after the nearest approved predecessor already in the playlist.
@@ -487,8 +509,9 @@ export class PlaylistService {
         if (at >= 0) { position = at + 1; break; }
       }
       try {
+        const guard = await check();
         op.writes_attempted++;
-        await this.d.writer.insertPlaylistItem({ playlistId: op.playlist_id!, videoId, position });
+        await this.d.writer.insertPlaylistItem({ playlistId: op.playlist_id!, videoId, position }, guard);
         current.splice(position, 0, videoId);
         op.added_video_ids = order.filter((id) => current.includes(id));
         op.updated_at = this.now();

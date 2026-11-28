@@ -162,8 +162,8 @@ containing only stopwords can subsequently be discarded by the scorer.
 Consent, secure refresh-token storage, automatic refresh and disconnect are provided by FR-6
 (`start_authorisation`, `disconnect_account`). Profiles exist only for the call and are not stored in MongoDB or on disk. Recommendation
 metadata and matched interest terms reach the configured AI client, whose separate data policy and
-retention apply. Use account access only with a trusted client on your own machine. HTTP mode with
-a live account token requires a numeric loopback binding (`127.0.0.1` or `::1`); remote account access
+retention apply. Use account access only with a trusted client on your own machine. All live HTTP
+servers require a numeric loopback binding (`127.0.0.1` or `::1`), including OAuth login without a legacy token; remote account access
 and multi-user sessions are not supported.
 
 API references: [liked videos](https://developers.google.com/youtube/v3/docs/videos/list),
