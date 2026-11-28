@@ -558,5 +558,107 @@
         "embeddable": true
       }
     }
-  ]
+  ],
+  "channels": [
+    {
+      "id": "UCfixturepyacademyxxxxxx",
+      "snippet": {
+        "title": "Py Academy",
+        "description": "Python programming for beginners. Functions, objects and practical python lessons.",
+        "customUrl": "@pyacademy"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "uploads": "UUfixturepyacademyxxxxxx"
+        }
+      }
+    },
+    {
+      "id": "UCfixturedatalabxxxxxxxx",
+      "snippet": {
+        "title": "Data Lab",
+        "description": "Python data analysis, numpy arrays, pandas and programming for data science.",
+        "customUrl": "@datalab"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "uploads": "UUfixturedatalabxxxxxxxx"
+        }
+      }
+    },
+    {
+      "id": "UCfixturemlschoolxxxxxxx",
+      "snippet": {
+        "title": "ML School",
+        "description": "Machine learning in python, neural networks, regression and gradients.",
+        "customUrl": "@mlschool"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "uploads": "UUfixturemlschoolxxxxxxx"
+        }
+      }
+    },
+    {
+      "id": "UCfixturemathhubxxxxxxxx",
+      "snippet": {
+        "title": "Math Hub",
+        "description": "Linear algebra, calculus, matrices and mathematics for machine learning.",
+        "customUrl": "@mathhub"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "uploads": "UUfixturemathhubxxxxxxxx"
+        }
+      }
+    },
+    {
+      "id": "UCfixturecookcornerxxxxx",
+      "snippet": {
+        "title": "Cook Corner",
+        "description": "Sourdough bread, chocolate cake recipes and baking in the kitchen.",
+        "customUrl": "@cookcorner"
+      },
+      "contentDetails": {
+        "relatedPlaylists": {
+          "uploads": "UUfixturecookcornerxxxxx"
+        }
+      }
+    }
+  ],
+  "uploadPlaylists": {
+    "UUfixturepyacademyxxxxxx": [
+      "vid020AAAAA",
+      "vid019AAAAA",
+      "vid018AAAAA",
+      "vid017AAAAA",
+      "vid004AAAAA",
+      "vid003AAAAA",
+      "vid002AAAAA",
+      "vid001AAAAA"
+    ],
+    "UUfixturedatalabxxxxxxxx": [
+      "vid023AAAAA",
+      "vid021AAAAA",
+      "vid007AAAAA",
+      "vid006AAAAA",
+      "vid005AAAAA"
+    ],
+    "UUfixturemlschoolxxxxxxx": [
+      "vid011AAAAA",
+      "vid010AAAAA",
+      "vid022AAAAA",
+      "vid009AAAAA",
+      "vid008AAAAA"
+    ],
+    "UUfixturemathhubxxxxxxxx": [
+      "vid014AAAAA",
+      "vid013AAAAA",
+      "vid012AAAAA"
+    ],
+    "UUfixturecookcornerxxxxx": [
+      "vid016AAAAA",
+      "vid015AAAAA"
+    ]
+  }
 }

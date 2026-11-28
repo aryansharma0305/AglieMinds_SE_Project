@@ -1,11 +1,11 @@
 import { AppError, ErrorCode } from "../core/errors.js";
-import type { RawVideo, SearchPage, SearchParams, YouTubeProvider } from "./types.js";
+import type { RawVideo, RawChannel, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider } from "./types.js";
 
 const BASE = "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 8000;
 
 /** Live YouTube Data API v3 provider using an API key for public data. */
-export class YouTubeApiProvider implements YouTubeProvider {
+export class YouTubeApiProvider implements ChannelProvider {
   readonly name = "youtube-data-api-v3";
 
   constructor(private apiKey: string, private fetchImpl: typeof fetch = fetch) {}
@@ -50,5 +50,24 @@ export class YouTubeApiProvider implements YouTubeProvider {
       safeSearch: "moderate",
     });
     return { ids: (r.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x)), nextPageToken: r.nextPageToken };
+  }
+
+  async channelsList(ref: { id: string } | { forHandle: string }): Promise<RawChannel[]> {
+    const r = await this.get<{ items?: RawChannel[] }>("channels", { part: "snippet,contentDetails", ...ref, maxResults: 50 });
+    return r.items ?? [];
+  }
+
+  async searchChannels(p: ChannelSearchParams): Promise<SearchPage> {
+    const r = await this.get<{ items?: { id?: { channelId?: string } }[]; nextPageToken?: string }>("search", {
+      part: "snippet", type: "channel", q: p.q, maxResults: p.maxResults, pageToken: p.pageToken, order: "relevance",
+    });
+    return { ids: (r.items ?? []).flatMap((i) => i.id?.channelId ? [i.id.channelId] : []), nextPageToken: r.nextPageToken };
+  }
+
+  async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
+    const r = await this.get<{ items?: { contentDetails?: { videoId?: string } }[]; nextPageToken?: string }>("playlistItems", {
+      part: "contentDetails", playlistId: p.playlistId, maxResults: p.maxResults, pageToken: p.pageToken,
+    });
+    return { ids: (r.items ?? []).flatMap((i) => i.contentDetails?.videoId ? [i.contentDetails.videoId] : []), nextPageToken: r.nextPageToken };
   }
 }

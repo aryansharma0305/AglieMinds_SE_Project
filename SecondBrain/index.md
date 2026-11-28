@@ -4,4 +4,8 @@ Our notes for the YouTube Video Intelligence MCP Server (Aryan, Jos, Karan). Sta
 
 Our own notes: [[aryan-sharma]] · [[jos-samuel]] · [[karan-mansuria]]
 
+Stage 2: [[stage-2-plan]] - Karan's plan and thought process for FR-2 similar channels.
+
+FR-2 checks and results: [[fr2-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

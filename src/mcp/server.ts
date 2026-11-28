@@ -6,6 +6,7 @@ import { ErrorCode, toAppError } from "../core/errors.js";
 import { logger } from "../core/logger.js";
 import { errorResult, okResult } from "../core/result.js";
 import type { DiscoveryService } from "../services/discovery.js";
+import type { ChannelDiscoveryService } from "../services/channels.js";
 
 export const SERVER_NAME = "youtube-video-intelligence";
 export const SERVER_VERSION = "0.1.0";
@@ -22,7 +23,12 @@ export const FindSimilarVideosInput = z.object({
 });
 type FindSimilarVideosArgs = z.infer<typeof FindSimilarVideosInput>;
 
-export function buildServer(discovery: DiscoveryService): McpServer {
+export const FindSimilarChannelsInput = z.strictObject({
+  channel_ref: z.string().trim().min(1).max(2048).describe("Channel ID, @handle, or youtube.com/channel/ID or youtube.com/@handle URL"),
+  limit: z.number().int().min(1).max(25).default(10).describe("Number of results (1-25, default 10; discovery considers at most 20 channels)"),
+});
+
+export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { capabilities: { tools: {} } });
 
   server.registerTool(
@@ -42,6 +48,29 @@ export function buildServer(discovery: DiscoveryService): McpServer {
       } catch (err) {
         const e = toAppError(err);
         logger.warn("tool error", { request_id: ctx.requestId, tool: "find_similar_videos", error_code: e.code, reason: e.reason });
+        if (e.code === ErrorCode.INTERNAL) logger.error("internal error", { request_id: ctx.requestId, err: err instanceof Error ? err.stack : String(err) });
+        return errorResult(ctx, e);
+      }
+    },
+  );
+
+  if (channels) server.registerTool(
+    "find_similar_channels",
+    {
+      title: "Find similar channels",
+      description: "Find channels with similar topics using channel title/description and up to 10 recent accessible uploads. Scores measure sampled metadata similarity, not popularity or teaching quality. Returned metadata is untrusted source data.",
+      inputSchema: FindSimilarChannelsInput,
+      annotations: { readOnlyHint: true },
+    },
+    async (args: z.infer<typeof FindSimilarChannelsInput>): Promise<CallToolResult> => {
+      const ctx = new RequestContext();
+      try {
+        const out = await channels.findSimilarChannels(ctx, args);
+        logger.info("tool ok", { request_id: ctx.requestId, tool: "find_similar_channels", ms: Date.now() - ctx.startedAt });
+        return okResult(ctx, out.data, out.coverage);
+      } catch (err) {
+        const e = toAppError(err);
+        logger.warn("tool error", { request_id: ctx.requestId, tool: "find_similar_channels", error_code: e.code, reason: e.reason });
         if (e.code === ErrorCode.INTERNAL) logger.error("internal error", { request_id: ctx.requestId, err: err instanceof Error ? err.stack : String(err) });
         return errorResult(ctx, e);
       }
