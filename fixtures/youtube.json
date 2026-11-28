@@ -626,6 +626,14 @@
       }
     }
   ],
+  "account": {
+    "likedVideoIds": ["vid001AAAAA", "vid002AAAAA"],
+    "subscriptions": [
+      { "id": "UCfixturepyacademyxxxxxx", "snippet": { "title": "Py Academy", "description": "Python programming lessons and software development" } }
+    ],
+    "playlists": [{ "id": "PLfixturelearning", "snippet": { "title": "My coding lessons" } }],
+    "playlistItems": { "PLfixturelearning": ["vid003AAAAA", "vid004AAAAA"] }
+  },
   "uploadPlaylists": {
     "UUfixturepyacademyxxxxxx": [
       "vid020AAAAA",

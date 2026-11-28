@@ -8,4 +8,8 @@ Stage 2: [[stage-2-plan]] - Karan's plan and thought process for FR-2 similar ch
 
 FR-2 checks and results: [[fr2-review]].
 
+Stage 3: [[stage-3-plan]] - Jos's plan for FR-3 personalised recommendations.
+
+FR-3 checks and results: [[fr3-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

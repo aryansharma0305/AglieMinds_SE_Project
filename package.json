@@ -13,7 +13,7 @@
     "dev": "tsx src/index.ts",
     "dev:http": "MCP_TRANSPORT=http tsx src/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test:py": ".venv/bin/python -m unittest discover -s worker",
+    "test:py": "node scripts/test-python.mjs",
     "test": "vitest run",
     "smoke": "tsx scripts/smoke.ts"
   },

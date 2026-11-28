@@ -27,6 +27,8 @@ export interface SearchParams {
 export interface SearchPage {
   ids: string[];
   nextPageToken?: string;
+  /** Raw entries inspected before dropping unusable/malformed IDs. */
+  inspected?: number;
 }
 
 export interface YouTubeProvider {
@@ -59,5 +61,19 @@ export interface PlaylistItemsParams {
 export interface ChannelProvider extends YouTubeProvider {
   channelsList(ref: { id: string } | { forHandle: string }): Promise<RawChannel[]>;
   searchChannels(params: ChannelSearchParams): Promise<SearchPage>;
+  playlistItemsList(params: PlaylistItemsParams): Promise<SearchPage>;
+}
+
+export interface PageParams { maxResults: number; pageToken?: string }
+export interface AccountPage<T> { items: T[]; nextPageToken?: string; inspected?: number }
+export interface RawPlaylist { id: string; snippet?: { title?: string } }
+
+/** Account reads are bound to the credential supplied by the server, never a tool argument. */
+export interface AccountProvider {
+  /** Authorised metadata lookup, including private owned-playlist videos when accessible. */
+  videosList(ids: string[]): Promise<RawVideo[]>;
+  likedVideosList(params: PageParams): Promise<AccountPage<RawVideo>>;
+  subscriptionsList(params: PageParams): Promise<AccountPage<RawChannel>>;
+  ownedPlaylistsList(params: PageParams): Promise<AccountPage<RawPlaylist>>;
   playlistItemsList(params: PlaylistItemsParams): Promise<SearchPage>;
 }

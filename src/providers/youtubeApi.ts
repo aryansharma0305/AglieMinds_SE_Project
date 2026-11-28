@@ -1,4 +1,5 @@
 import { AppError, ErrorCode } from "../core/errors.js";
+import { safeYouTubeReason } from "./youtubeErrors.js";
 import type { RawVideo, RawChannel, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider } from "./types.js";
 
 const BASE = "https://www.googleapis.com/youtube/v3";
@@ -24,18 +25,18 @@ export class YouTubeApiProvider implements ChannelProvider {
       let reason = `http_${res.status}`;
       try {
         const body = (await res.json()) as { error?: { errors?: { reason?: string }[] } };
-        reason = body.error?.errors?.[0]?.reason ?? reason;
+        reason = safeYouTubeReason(body.error?.errors?.[0]?.reason, res.status);
       } catch {
         /* ignore */
       }
-      throw new AppError(ErrorCode.PROVIDER_FAILURE, `YouTube rejected the request (${reason}).`, { reason });
+      throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube rejected the request. Check access, quota and request settings before retrying.", { reason });
     }
     return (await res.json()) as T;
   }
 
   async videosList(ids: string[]): Promise<RawVideo[]> {
     if (ids.length === 0) return [];
-    const r = await this.get<{ items?: RawVideo[] }>("videos", { part: "snippet,contentDetails,status", id: ids.join(","), maxResults: 50 });
+    const r = await this.get<{ items?: RawVideo[] }>("videos", { part: "snippet,contentDetails,status", id: ids.join(",") });
     return r.items ?? [];
   }
 

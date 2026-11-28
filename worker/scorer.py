@@ -4,7 +4,7 @@ Runs as a child process of the Node server and speaks newline-delimited JSON
 over stdin/stdout. Logs go to stderr only, so stdout stays a clean protocol
 stream. Every response carries the preprocessing/scoring version (DC-02).
 
-Request:  {"id": "...", "op": "rank" | "keywords" | "ping", "params": {...}}
+Request:  {"id": "...", "op": "rank" | "rank_profile" | "keywords" | "ping", "params": {...}}
 Response: {"id": "...", "ok": true, "result": {...}, "version": {...}}
           {"id": "...", "ok": false, "error": "..."}
 """
@@ -21,7 +21,7 @@ import sklearn
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-VERSION = {"preprocess": "pre-1.0", "scoring": "tfidf-cosine-1.0", "sklearn": sklearn.__version__}
+VERSION = {"preprocess": "pre-1.0", "scoring": "tfidf-cosine-1.0", "profile_scoring": "equal-source-tfidf-cosine-1.0", "sklearn": sklearn.__version__}
 
 _URL_RE = re.compile(r"https?://\S+")
 _NON_WORD_RE = re.compile(r"[^0-9a-z\s]+")
@@ -92,7 +92,54 @@ def op_keywords(params: dict[str, Any]) -> dict[str, Any]:
     return {"terms": sorted(counts, key=lambda w: (-counts[w], first_pos[w]))[:top]}
 
 
-OPS = {"rank": op_rank, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
+def op_rank_profile(params: dict[str, Any]) -> dict[str, Any]:
+    """Equal source influence: unit document vectors -> unit source centroids -> mean cosine."""
+    docs = params.get("docs") or []
+    zero = {"scores": [{"id": d["id"], "score": 0.0, "terms": [], "source_scores": []} for d in docs]}
+    sources = []
+    for source in params.get("sources") or []:
+        unique = {}
+        for doc in source.get("docs") or []:
+            unique.setdefault(doc["id"], doc.get("text") or "")
+        texts = [text for text in unique.values() if op_keywords({"text": text})["terms"]]
+        if texts:
+            sources.append((source["id"], texts))
+    if not docs or not sources:
+        return zero
+    texts = [text for _, group in sources for text in group]
+    vec = TfidfVectorizer(preprocessor=preprocess, stop_words=list(STOP_WORDS),
+                          token_pattern=r"(?u)\b[a-z][a-z0-9]+\b", sublinear_tf=True, norm="l2")
+    try:
+        matrix = vec.fit_transform(texts + [doc.get("text") or "" for doc in docs])
+    except ValueError:
+        return zero
+    vocab = vec.get_feature_names_out()
+    candidates = matrix[len(texts):]
+    signals = [[] for _ in docs]
+    contributions = np.zeros((len(docs), len(vocab)))
+    offset = 0
+    top = max(0, min(20, int(params.get("top_terms", 5))))
+    for source_id, group in sources:
+        centroid = np.asarray(matrix[offset:offset + len(group)].mean(axis=0)).ravel()
+        offset += len(group)
+        norm = np.linalg.norm(centroid)
+        if norm:
+            centroid /= norm
+        similarities = cosine_similarity(centroid.reshape(1, -1), candidates).ravel()
+        for index in range(len(docs)):
+            overlap = centroid * candidates[index].toarray().ravel()
+            terms = [str(vocab[i]) for i in np.argsort(-overlap, kind="stable") if overlap[i] > 0][:top]
+            signals[index].append({"source": source_id, "score": round(float(np.clip(similarities[index], 0, 1)), SCORE_DIGITS), "terms": terms})
+            contributions[index] += overlap / len(sources)
+    out = []
+    for index, doc in enumerate(docs):
+        score = round(sum(signal["score"] for signal in signals[index]) / len(sources), SCORE_DIGITS)
+        terms = [str(vocab[i]) for i in np.argsort(-contributions[index], kind="stable") if contributions[index][i] > 0][:top]
+        out.append({"id": doc["id"], "score": score, "terms": terms, "source_scores": signals[index]})
+    return {"scores": out}
+
+
+OPS = {"rank": op_rank, "rank_profile": op_rank_profile, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
 
 
 def handle(line: str) -> dict[str, Any]:
