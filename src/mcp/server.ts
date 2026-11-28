@@ -10,11 +10,14 @@ import type { ChannelDiscoveryService } from "../services/channels.js";
 import type { RecommendationService } from "../services/recommendations.js";
 import { SOURCE_NAMES } from "../services/accountProfile.js";
 import { validPeriods, type EngagementService } from "../services/engagement.js";
+import type { AuthService } from "../auth/authService.js";
+import type { PlaylistService } from "../services/playlists.js";
+import { registerAccountTools, registerPlaylistTools } from "./tools/accountAndPlaylists.js";
 
 export const SERVER_NAME = "youtube-video-intelligence";
 export const SERVER_VERSION = "0.1.0";
 
-export const FindSimilarVideosInput = z.object({
+export const FindSimilarVideosInput = z.strictObject({
   video_ref: z.string().trim().min(1).max(2048).describe("Seed video ID or youtube.com / youtu.be URL"),
   limit: z.number().int().min(1).max(25).default(10).describe("Number of results (1-25, default 10)"),
   language: z
@@ -53,7 +56,12 @@ export const AnalyzeEngagementInput = z.strictObject({
   .refine((args) => !args.periods || validPeriods(args.periods), { message: "Supply two ordered non-overlapping UTC periods. Starts are inclusive; ends are exclusive." })
   .refine((args) => !(args.save_snapshot || args.compare_snapshot_id) || args.snapshot_consent, { message: "Saving or comparing snapshots requires explicit snapshot_consent." });
 
-export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService, recommendations?: RecommendationService, engagement?: EngagementService): McpServer {
+export interface AccountFeatures {
+  auth?: AuthService;
+  playlists?: PlaylistService;
+}
+
+export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService, recommendations?: RecommendationService, engagement?: EngagementService, account: AccountFeatures = {}): McpServer {
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION }, { capabilities: { tools: {} } });
 
   server.registerTool(
@@ -146,6 +154,9 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
       }
     },
   );
+
+  if (account.auth) registerAccountTools(server, account.auth);
+  if (account.playlists) registerPlaylistTools(server, account.playlists);
 
   return server;
 }

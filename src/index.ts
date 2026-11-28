@@ -15,6 +15,14 @@ import { ChannelDiscoveryService } from "./services/channels.js";
 import { RecommendationService } from "./services/recommendations.js";
 import { EngagementService } from "./services/engagement.js";
 import { PythonScoringClient } from "./worker/scoringClient.js";
+import { AuthService } from "./auth/authService.js";
+import { noBrowser, openInBrowser } from "./auth/browser.js";
+import { chooseCredentialStore } from "./auth/credentialStore.js";
+import { FixtureOAuthClient, GoogleOAuthClient } from "./auth/oauth.js";
+import { FixturePlaylistWriter, YouTubePlaylistWriter } from "./providers/playlistWriter.js";
+import { NoopQuotaGate } from "./quota/quotaGate.js";
+import { PlaylistService } from "./services/playlists.js";
+import { LocalWebServer } from "./web/localServer.js";
 
 // Resolve paths relative to the project root, not the MCP client's working directory.
 const ROOT = resolve(import.meta.dirname, "..");
@@ -32,18 +40,38 @@ async function main() {
 
   const discovery = new DiscoveryService(new CatalogService(provider), scorer, env.SEARCH_PAGES_PER_CALL);
   const channels = new ChannelDiscoveryService(provider, scorer, env.SEARCH_PAGES_PER_CALL);
-  const account = provider instanceof FixtureProvider ? provider : new YouTubeAccountProvider(() => env.YOUTUBE_ACCESS_TOKEN);
+  // FR-6: consent, tokens and the local pages. Fixtures use an offline stand-in for Google.
+  const fixtureMode = provider instanceof FixtureProvider;
+  const web = new LocalWebServer(env.LOCAL_WEB_HOST, env.LOCAL_WEB_PORT);
+  const oauth = fixtureMode ? new FixtureOAuthClient(await provider.currentChannelId()) : new GoogleOAuthClient(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
+  const store = await chooseCredentialStore(env.CREDENTIAL_STORE, fixtureMode);
+  const opener = env.AUTO_OPEN_BROWSER ? openInBrowser : noBrowser;
+  const auth = new AuthService(oauth, store, web, opener);
+  web.attachConsent(auth);
+
+  // YOUTUBE_ACCESS_TOKEN stays as a developer fallback for FR-3/FR-4 until everyone uses login.
+  const account = fixtureMode ? provider : new YouTubeAccountProvider(async () => (await auth.accessToken()) ?? env.YOUTUBE_ACCESS_TOKEN);
   const recommendations = new RecommendationService(provider, account, scorer, env.SEARCH_PAGES_PER_CALL);
   const engagement = new EngagementService(account);
 
+  // FR-5: playlist proposals, local approval and creation. Quota is a pass-through until FR-8.
+  const playlists = new PlaylistService({
+    publicData: provider, scorer, access: auth, quota: new NoopQuotaGate(), web, openBrowser: opener,
+    writer: fixtureMode ? new FixturePlaylistWriter() : new YouTubePlaylistWriter(auth),
+    searchPages: env.SEARCH_PAGES_PER_CALL, region: env.PLAYLIST_REGION,
+  });
+  web.attachApprovals(playlists);
+  auth.onDisconnect((channelId) => playlists.forgetAccount(channelId));
+  const features = { auth, playlists };
+
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
-    const http = await startHttpServer(() => buildServer(discovery, channels, recommendations, engagement), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
+    const http = await startHttpServer(() => buildServer(discovery, channels, recommendations, engagement, features), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
     closeTransport = () => new Promise((r) => http.close(r));
     const url = `http://${env.MCP_HTTP_HOST}:${env.MCP_HTTP_PORT}${MCP_PATH}`;
     logger.info("mcp server ready", { provider: provider.name, transport: "http", url });
   } else {
-    const server = buildServer(discovery, channels, recommendations, engagement);
+    const server = buildServer(discovery, channels, recommendations, engagement, features);
     await server.connect(new StdioServerTransport());
     closeTransport = () => server.close();
     logger.info("mcp server ready", { provider: provider.name, transport: "stdio" });
@@ -51,6 +79,7 @@ async function main() {
 
   const shutdown = async () => {
     scorer.stop();
+    await web.close().catch(() => undefined);
     await closeTransport().catch(() => undefined);
     process.exit(0);
   };
