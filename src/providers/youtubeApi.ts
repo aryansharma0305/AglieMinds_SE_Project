@@ -1,0 +1,54 @@
+import { AppError, ErrorCode } from "../core/errors.js";
+import type { RawVideo, SearchPage, SearchParams, YouTubeProvider } from "./types.js";
+
+const BASE = "https://www.googleapis.com/youtube/v3";
+const TIMEOUT_MS = 8000;
+
+/** Live YouTube Data API v3 provider using an API key for public data. */
+export class YouTubeApiProvider implements YouTubeProvider {
+  readonly name = "youtube-data-api-v3";
+
+  constructor(private apiKey: string, private fetchImpl: typeof fetch = fetch) {}
+
+  private async get<T>(resource: string, params: Record<string, string | number | undefined>): Promise<T> {
+    const url = new URL(`${BASE}/${resource}`);
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
+    url.searchParams.set("key", this.apiKey);
+    let res: Response;
+    try {
+      res = await this.fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
+    } catch {
+      throw new AppError(ErrorCode.PROVIDER_FAILURE, "Could not reach YouTube. Check network connectivity and retry.", { reason: "network" });
+    }
+    if (!res.ok) {
+      let reason = `http_${res.status}`;
+      try {
+        const body = (await res.json()) as { error?: { errors?: { reason?: string }[] } };
+        reason = body.error?.errors?.[0]?.reason ?? reason;
+      } catch {
+        /* ignore */
+      }
+      throw new AppError(ErrorCode.PROVIDER_FAILURE, `YouTube rejected the request (${reason}).`, { reason });
+    }
+    return (await res.json()) as T;
+  }
+
+  async videosList(ids: string[]): Promise<RawVideo[]> {
+    if (ids.length === 0) return [];
+    const r = await this.get<{ items?: RawVideo[] }>("videos", { part: "snippet,contentDetails,status", id: ids.join(","), maxResults: 50 });
+    return r.items ?? [];
+  }
+
+  async searchVideos(p: SearchParams): Promise<SearchPage> {
+    const r = await this.get<{ items?: { id?: { videoId?: string } }[]; nextPageToken?: string }>("search", {
+      part: "id",
+      type: "video",
+      q: p.q,
+      maxResults: p.maxResults,
+      pageToken: p.pageToken,
+      relevanceLanguage: p.relevanceLanguage,
+      safeSearch: "moderate",
+    });
+    return { ids: (r.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x)), nextPageToken: r.nextPageToken };
+  }
+}
