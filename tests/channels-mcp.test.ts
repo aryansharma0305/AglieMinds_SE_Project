@@ -8,6 +8,7 @@ import { ChannelDiscoveryService } from "../src/services/channels.js";
 import { CatalogService } from "../src/services/catalog.js";
 import { DiscoveryService } from "../src/services/discovery.js";
 import { PythonScoringClient } from "../src/worker/scoringClient.js";
+import { loadEnv } from "../src/config/env.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 const body = (r: CallToolResult) => JSON.parse((r.content[0] as { text: string }).text);
@@ -23,7 +24,7 @@ describe("FR-2 MCP input contract", () => {
 });
 
 describe("FR-2 through MCP with real Python scoring and offline fixtures", () => {
-  const worker = new PythonScoringClient(resolve(".venv/bin/python"), resolve("worker/scorer.py"), 10000);
+  const worker = new PythonScoringClient(resolve(loadEnv().PYTHON_BIN), resolve("worker/scorer.py"), 10000);
   const provider = new FixtureProvider("fixtures/youtube.json");
   const channels = new ChannelDiscoveryService(provider, worker, 4);
   const server = buildServer(new DiscoveryService(new CatalogService(provider), worker, 4), channels);

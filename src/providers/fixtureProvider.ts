@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import type { RawVideo, RawChannel, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider } from "./types.js";
+import type { RawVideo, RawChannel, RawPlaylist, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider, AccountProvider, PageParams, AccountPage } from "./types.js";
 
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
 
@@ -8,20 +8,28 @@ interface FixtureData {
   channels?: RawChannel[];
   /** Video IDs in uploads-playlist order (newest first), including unavailable entries. */
   uploadPlaylists?: Record<string, string[]>;
+  account?: {
+    likedVideoIds?: string[];
+    subscriptions?: RawChannel[];
+    playlists?: RawPlaylist[];
+    playlistItems?: Record<string, string[]>;
+  };
 }
 
 /** Offline provider over synthetic sample data. Never touches the network. */
-export class FixtureProvider implements ChannelProvider {
+export class FixtureProvider implements ChannelProvider, AccountProvider {
   readonly name = "fixture";
   private videos: RawVideo[];
   private channels: RawChannel[];
   private uploadPlaylists: Record<string, string[]>;
+  private account: NonNullable<FixtureData["account"]>;
 
   constructor(source: string | FixtureData) {
     const data: FixtureData = typeof source === "string" ? JSON.parse(readFileSync(source, "utf8")) as FixtureData : source;
     this.videos = data.videos;
     this.channels = data.channels ?? [];
     this.uploadPlaylists = data.uploadPlaylists ?? {};
+    this.account = data.account ?? {};
   }
 
   async videosList(ids: string[]): Promise<RawVideo[]> {
@@ -57,7 +65,27 @@ export class FixtureProvider implements ChannelProvider {
   }
 
   async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
-    return this.page(this.uploadPlaylists[p.playlistId] ?? [], p.maxResults, p.pageToken);
+    return this.page(this.account.playlistItems?.[p.playlistId] ?? this.uploadPlaylists[p.playlistId] ?? [], p.maxResults, p.pageToken);
+  }
+
+  async likedVideosList(p: PageParams): Promise<AccountPage<RawVideo>> {
+    const page = this.page(this.account.likedVideoIds ?? [], p.maxResults, p.pageToken);
+    const items = page.ids.flatMap((id) => this.videos.find((v) => v.id === id) ?? []);
+    return { items, nextPageToken: page.nextPageToken, ...(items.length !== page.ids.length ? { inspected: page.ids.length } : {}) };
+  }
+
+  async subscriptionsList(p: PageParams): Promise<AccountPage<RawChannel>> {
+    return this.accountPage(this.account.subscriptions ?? [], p);
+  }
+
+  async ownedPlaylistsList(p: PageParams): Promise<AccountPage<RawPlaylist>> {
+    return this.accountPage(this.account.playlists ?? [], p);
+  }
+
+  private accountPage<T>(items: T[], p: PageParams): AccountPage<T> {
+    const start = p.pageToken ? Number(p.pageToken) : 0;
+    const end = start + p.maxResults;
+    return { items: items.slice(start, end), nextPageToken: end < items.length ? String(end) : undefined };
   }
 
   private page(ids: string[], maxResults: number, pageToken?: string): SearchPage {

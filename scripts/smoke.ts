@@ -1,5 +1,5 @@
 /**
- * Smoke test: spawns the MCP server over stdio and checks both discovery tools.
+ * Smoke test: spawns the MCP server over stdio and checks all three read-only tools.
  * Usage: npm run smoke   (uses offline fixtures and requires the Python worker dependencies)
  *        npm run smoke -- <video_ref>
  */
@@ -20,6 +20,7 @@ try {
   const tools = (await client.listTools()).tools;
   console.log("tools:", tools.map((t) => t.name));
   assert(tools.some((t) => t.name === "find_similar_channels"));
+  assert(tools.some((t) => t.name === "recommend_videos"));
 
   const call = async (name: string, args: Record<string, unknown>, errorCode?: string) => {
     const r = await client.callTool({ name, arguments: args });
@@ -38,6 +39,13 @@ try {
   assert.deepEqual(byHandle.data.results, byId.data.results);
   await call("find_similar_channels", { channel_ref: "https://evil.example.com/@pyacademy" }, "INVALID_INPUT");
   await call("find_similar_channels", { channel_ref: "@missingchannel" }, "CHANNEL_UNAVAILABLE");
+  const recommendations = await call("recommend_videos", { sources: ["likes", "subscriptions", "playlists"], language: "en", limit: 5 });
+  assert.equal(recommendations.data.personalised, true);
+  for (const result of recommendations.data.results) {
+    assert(!["vid001AAAAA", "vid002AAAAA", "vid003AAAAA", "vid004AAAAA"].includes(result.video_id));
+    assert(result.source_signals.length > 0);
+  }
+  await call("recommend_videos", { sources: ["playlists"], playlist_ids: ["PLnotowned"] }, "INSUFFICIENT_DATA");
 } finally {
   await client.close();
 }

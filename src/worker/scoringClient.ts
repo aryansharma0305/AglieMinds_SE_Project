@@ -7,6 +7,7 @@ import { logger } from "../core/logger.js";
 export interface ScoringVersion {
   preprocess: string;
   scoring: string;
+  profile_scoring?: string;
   sklearn: string;
 }
 
@@ -14,6 +15,15 @@ export interface RankScore {
   id: string;
   score: number;
   terms: string[];
+}
+
+export interface ProfileSource { id: string; docs: { id: string; text: string }[] }
+export interface ProfileScore extends RankScore {
+  source_scores: { source: string; score: number; terms: string[] }[];
+}
+
+export interface ProfileScorer extends Scorer {
+  rankProfile(sources: ProfileSource[], docs: { id: string; text: string }[]): Promise<ProfileScore[]>;
 }
 
 
@@ -32,7 +42,7 @@ interface Pending {
 }
 
 /** Private Python child process speaking JSON lines over stdio (Section 2.1, DC-02). */
-export class PythonScoringClient implements Scorer {
+export class PythonScoringClient implements ProfileScorer {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private pending = new Map<string, Pending>();
   private readyPromise: Promise<void> | null = null;
@@ -122,6 +132,9 @@ export class PythonScoringClient implements Scorer {
   }
   async keywords(text: string, top = 6): Promise<string[]> {
     return (await this.send<{ terms: string[] }>("keywords", { text, top })).terms;
+  }
+  async rankProfile(sources: ProfileSource[], docs: { id: string; text: string }[]): Promise<ProfileScore[]> {
+    return (await this.send<{ scores: ProfileScore[] }>("rank_profile", { sources, docs })).scores;
   }
   stop() {
     this.proc?.stdin.end();

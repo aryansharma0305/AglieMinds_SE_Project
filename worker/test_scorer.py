@@ -44,6 +44,41 @@ class KeywordTests(unittest.TestCase):
         self.assertNotIn("video", res["terms"])
 
 
+class ProfileTests(unittest.TestCase):
+    def rank(self, sources, docs):
+        result = scorer.handle(__import__("json").dumps({"id": "profile", "op": "rank_profile", "params": {"sources": sources, "docs": docs}}))
+        self.assertTrue(result["ok"], result)
+        return result["result"]["scores"]
+
+    def test_large_source_does_not_outweigh_small_source(self):
+        scores = self.rank([
+            {"id": "likes", "docs": [{"id": str(i), "text": "python"} for i in range(200)]},
+            {"id": "subscriptions", "docs": [{"id": "s", "text": "astronomy"}]},
+        ], [{"id": "p", "text": "python"}, {"id": "a", "text": "astronomy"}])
+        self.assertEqual([s["score"] for s in scores], [0.5, 0.5])
+        self.assertEqual(scores[0]["source_scores"][0], {"source": "likes", "score": 1.0, "terms": ["python"]})
+
+    def test_duplicate_ids_do_not_change_profile(self):
+        docs = [{"id": "p", "text": "python"}, {"id": "a", "text": "astronomy"}]
+        source = {"id": "likes", "docs": [{"id": "x", "text": "python"}, {"id": "y", "text": "astronomy"}]}
+        once = self.rank([source], docs)
+        repeated = self.rank([{**source, "docs": source["docs"] + [{"id": "x", "text": "python"}] * 20}], docs)
+        self.assertEqual(once, repeated)
+
+    def test_empty_and_stopword_sources_do_not_dilute_real_signal(self):
+        scores = self.rank([
+            {"id": "likes", "docs": [{"id": "x", "text": "python"}]},
+            {"id": "subscriptions", "docs": []},
+            {"id": "playlists", "docs": [{"id": "empty", "text": "the video"}]},
+        ], [{"id": "p", "text": "python"}, {"id": "z", "text": ""}])
+        self.assertEqual([s["score"] for s in scores], [1.0, 0.0])
+        self.assertEqual(len(scores[0]["source_scores"]), 1)
+
+    def test_no_sources_gives_no_invented_scores(self):
+        scores = self.rank([], [{"id": "p", "text": "python"}])
+        self.assertEqual(scores, [{"id": "p", "score": 0.0, "terms": [], "source_scores": []}])
+
+
 class ProtocolTests(unittest.TestCase):
     def test_unknown_op(self):
         self.assertFalse(scorer.handle('{"id":"1","op":"nope"}')["ok"])

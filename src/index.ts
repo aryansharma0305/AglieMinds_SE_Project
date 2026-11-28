@@ -8,9 +8,11 @@ import { buildServer } from "./mcp/server.js";
 import { FixtureProvider } from "./providers/fixtureProvider.js";
 import type { ChannelProvider } from "./providers/types.js";
 import { YouTubeApiProvider } from "./providers/youtubeApi.js";
+import { YouTubeAccountProvider } from "./providers/accountProvider.js";
 import { CatalogService } from "./services/catalog.js";
 import { DiscoveryService } from "./services/discovery.js";
 import { ChannelDiscoveryService } from "./services/channels.js";
+import { RecommendationService } from "./services/recommendations.js";
 import { PythonScoringClient } from "./worker/scoringClient.js";
 
 // Resolve paths relative to the project root, not the MCP client's working directory.
@@ -29,15 +31,17 @@ async function main() {
 
   const discovery = new DiscoveryService(new CatalogService(provider), scorer, env.SEARCH_PAGES_PER_CALL);
   const channels = new ChannelDiscoveryService(provider, scorer, env.SEARCH_PAGES_PER_CALL);
+  const account = provider instanceof FixtureProvider ? provider : new YouTubeAccountProvider(() => env.YOUTUBE_ACCESS_TOKEN);
+  const recommendations = new RecommendationService(provider, account, scorer, env.SEARCH_PAGES_PER_CALL);
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
-    const http = await startHttpServer(() => buildServer(discovery, channels), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
+    const http = await startHttpServer(() => buildServer(discovery, channels, recommendations), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
     closeTransport = () => new Promise((r) => http.close(r));
     const url = `http://${env.MCP_HTTP_HOST}:${env.MCP_HTTP_PORT}${MCP_PATH}`;
     logger.info("mcp server ready", { provider: provider.name, transport: "http", url });
   } else {
-    const server = buildServer(discovery, channels);
+    const server = buildServer(discovery, channels, recommendations);
     await server.connect(new StdioServerTransport());
     closeTransport = () => server.close();
     logger.info("mcp server ready", { provider: provider.name, transport: "stdio" });

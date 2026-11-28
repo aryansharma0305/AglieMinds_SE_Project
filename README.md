@@ -21,15 +21,16 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 and FR-2)
+## Current Status (FR-1, FR-2 and FR-3)
 
-This build implements **FR-1 Similar Videos** and **FR-2 Similar Channels**.
+This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels** and **FR-3 Personalised Recommendations**.
 The other features listed above are planned and not yet implemented.
 
 | Tool | Inputs | Purpose |
 |------|--------|---------|
 | `find_similar_videos` | `video_ref` (ID or URL), optional `limit` (1-25, default 10), optional `language` (e.g. `en`) | Ranked videos with similar title/tag/description metadata, with scores, matched terms and coverage |
 | `find_similar_channels` | `channel_ref` (channel ID, @handle or channel URL), optional `limit` (1-25, default 10) | Ranked channels using channel title/description and a sample of recent uploads, with scores, matched terms and evidence limits |
+| `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
 
 How it works: the seed video is resolved (`videos.list`), search terms are extracted from its metadata, up to
 100 unique candidates are gathered from at most 4 search pages (`search.list`), and a private Python worker ranks
@@ -86,17 +87,97 @@ Provider reference: [channels.list](https://developers.google.com/youtube/v3/doc
 [playlistItems.list](https://developers.google.com/youtube/v3/docs/playlistItems/list),
 [search.list](https://developers.google.com/youtube/v3/docs/search/list).
 
+### Personalised recommendations (FR-3)
+
+```json
+{
+  "name": "recommend_videos",
+  "arguments": {
+    "sources": ["likes", "subscriptions", "playlists"],
+    "playlist_ids": ["PLfixturelearning"],
+    "topic": "python",
+    "language": "en",
+    "limit": 5
+  }
+}
+```
+
+Choose at least one source explicitly. Omit `playlist_ids` to use the first five owned playlists;
+otherwise supply up to five unique owned IDs. IDs are checked against `playlists.list(mine=true)`
+before their contents are read. Ownership lookup stops after 20 pages (up to 1,000 playlist records);
+unverified selections are reported as unavailable and are never read. Select fewer/recent lists or
+retry after arranging the account's lists if this lookup limit prevents access.
+
+Each call inspects up to **200 liked entries**, **100 subscriptions**, **five playlists with 100 entries
+each**, and **100 unique candidate videos** over at most four search pages (or the lower configured
+`SEARCH_PAGES_PER_CALL`). Raw-entry caps apply before deduplication, so duplicates do not cause extra
+pages to be fetched. Source reads also stop after four likes pages, two subscription pages and two
+pages per playlist, even if the API returns empty or malformed pages with new tokens. Such limits
+and unusable entries are reported. Subscription profiles use the subscribed channels' title and description, not
+their subscriber counts or an unlimited upload history. Likes and playlists use available video
+title/tag/description metadata. Authorised metadata lookup can include accessible private owned
+videos in the profile; private account collections and their IDs are not returned as recommendations.
+
+The Python worker uses one shared TF-IDF vocabulary. Each document is unit-normalised, documents are
+averaged within a source, and each source vector is unit-normalised again. The final score is the
+equal-weight mean of the non-empty sources' cosine scores. A source with 200 entries therefore has
+the same weight as a source with one entry. Repeated videos count once within a source, including
+across selected playlists. A video present in two different sources can inform both source profiles.
+Ranking is deterministic: positive score descending, then video ID ascending.
+
+Requested topics are checked for positive metadata overlap; requested languages use the declared
+primary language subtag, excluding unknown language. Retrieved likes and selected-playlist videos
+are excluded from recommendations; other videos from subscribed channels can remain. Each result
+includes `source_signals`, matched terms and a reason. `data.sources` reports contributing, empty,
+unavailable and unselected sources, weights, inspection counts, duplicates, missing data and caps.
+`coverage.complete` describes these bounded reads, not the whole account or all of YouTube.
+
+If no selected source supplies usable data, the tool returns `INSUFFICIENT_DATA` and asks for a topic
+or seed for a separate discovery call; it never substitutes generic recommendations. Expired/missing
+access returns `AUTH_REQUIRED`. Network/quota failures are returned as errors; inaccessible individual
+sources/lists are reported as gaps while other usable selected sources can still contribute.
+
+**Live account access:** set `YOUTUBE_PROVIDER=live`, supply `YOUTUBE_API_KEY` for public discovery,
+and inject an existing short-lived Google OAuth access token into the server environment as
+`YOUTUBE_ACCESS_TOKEN`, with the `https://www.googleapis.com/auth/youtube.readonly` scope. An API key
+alone cannot access account sources. Keep tokens out of tool arguments, source files, notes and
+shell history. The app uses the token only in Node memory and only as an HTTPS Authorization header;
+it does not save credentials or send them to the worker. Fixture mode uses synthetic account data
+and needs no credentials.
+
+The worker receives normalised source text with per-call ordinal document IDs rather than private
+collection IDs. `used` counts unique records with non-empty metadata supplied for scoring; text
+containing only stopwords can subsequently be discarded by the scorer.
+
+Full interactive consent, secure refresh-token storage, automatic token refresh and disconnect tools
+remain **FR-6 work**. This PR does not claim saved login support. When access expires, renew it through
+your OAuth client and restart the server with the new environment. To stop access, stop the process
+and remove the supplied token; revoke the grant in [Google account permissions](https://myaccount.google.com/permissions)
+when needed. Profiles exist only for the call and are not stored in MongoDB or on disk. Recommendation
+metadata and matched interest terms reach the configured AI client, whose separate data policy and
+retention apply. Use account access only with a trusted client on your own machine. HTTP mode with
+a live account token requires a numeric loopback binding (`127.0.0.1` or `::1`); remote account access
+and multi-user sessions are not supported.
+
+API references: [liked videos](https://developers.google.com/youtube/v3/docs/videos/list),
+[subscriptions](https://developers.google.com/youtube/v3/docs/subscriptions/list),
+[owned playlists](https://developers.google.com/youtube/v3/docs/playlists/list).
+
 ## Running Locally
 
 ```bash
 npm install
 python3 -m venv .venv && .venv/bin/pip install -r worker/requirements.txt
 cp .env.example .env          # set YOUTUBE_PROVIDER=live and YOUTUBE_API_KEY for real data
-npm run smoke                 # offline stdio checks for both tools, including error cases
+npm run smoke                 # offline stdio checks for all three tools, including error cases
 ```
 
 Other scripts: `npm run dev` (run server), `npm run build && npm start`, `npm test` (Vitest), `npm run test:py` (worker tests).
 `npm test` includes MCP integration tests using the real Python worker, so install its dependencies first.
+On Windows use `uv venv .venv --python 3.12` then
+`uv pip install --python .venv/Scripts/python.exe -r worker/requirements.txt` (or the equivalent Python/pip commands).
+The worker and Python test script select the Windows/Linux virtual-environment path automatically;
+set `PYTHON_BIN` only for a custom path. In PowerShell use `npm.cmd` if execution policy blocks `npm.ps1`.
 
 ### Connecting an MCP client
 
