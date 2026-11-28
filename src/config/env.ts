@@ -1,0 +1,28 @@
+import { z } from "zod";
+
+const EnvSchema = z.object({
+  /** "live" calls the YouTube Data API v3; "fixture" serves offline sample data. */
+  YOUTUBE_PROVIDER: z.enum(["live", "fixture"]).default("fixture"),
+  YOUTUBE_API_KEY: z.string().optional(),
+  FIXTURE_PATH: z.string().default("fixtures/youtube.json"),
+  PYTHON_BIN: z.string().default(".venv/bin/python"),
+  WORKER_SCRIPT: z.string().default("worker/scorer.py"),
+  WORKER_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
+  /** Search pages per call; FR-1.2 caps this at 4. Each live page costs 100 quota units. */
+  SEARCH_PAGES_PER_CALL: z.coerce.number().int().min(1).max(4).default(2),
+  /** "stdio" (default): launched by an MCP client. "http": Streamable HTTP server on MCP_HTTP_HOST:MCP_HTTP_PORT at /mcp. */
+  MCP_TRANSPORT: z.enum(["stdio", "http"]).default("stdio"),
+  MCP_HTTP_HOST: z.string().default("127.0.0.1"),
+  MCP_HTTP_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
+  LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+});
+
+export type Env = z.infer<typeof EnvSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = EnvSchema.safeParse(source);
+  if (!parsed.success) throw new Error(`Invalid configuration in: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
+  const env = parsed.data;
+  if (env.YOUTUBE_PROVIDER === "live" && !env.YOUTUBE_API_KEY) throw new Error("YOUTUBE_API_KEY is required when YOUTUBE_PROVIDER=live");
+  return env;
+}
