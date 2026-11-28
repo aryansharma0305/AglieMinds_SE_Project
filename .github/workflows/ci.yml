@@ -11,6 +11,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+  pull-requests: read # gitleaks needs this to read PR commits
+
 jobs:
   node:
     name: node
@@ -21,6 +25,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-python@v5 # some vitest tests run the real python scorer
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: worker/requirements.txt
+      - run: python -m venv .venv && .venv/bin/pip install -r worker/requirements.txt
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
