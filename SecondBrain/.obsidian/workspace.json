@@ -4,75 +4,24 @@
     "type": "split",
     "children": [
       {
-        "id": "00641aa6408c61b8",
+        "id": "dedb976b8bd9abdb",
         "type": "tabs",
         "children": [
           {
-            "id": "762833184ee859d3",
-            "type": "leaf",
-            "state": {
-              "type": "localgraph",
-              "state": {
-                "options": {
-                  "collapse-filter": true,
-                  "search": "",
-                  "localJumps": 1,
-                  "localBacklinks": true,
-                  "localForelinks": true,
-                  "localInterlinks": false,
-                  "showTags": false,
-                  "showAttachments": false,
-                  "hideUnresolved": false,
-                  "collapse-color-groups": true,
-                  "colorGroups": [],
-                  "collapse-display": true,
-                  "showArrow": false,
-                  "textFadeMultiplier": 0,
-                  "nodeSizeMultiplier": 1,
-                  "lineSizeMultiplier": 1,
-                  "collapse-forces": true,
-                  "centerStrength": 0.518713248970312,
-                  "repelStrength": 10,
-                  "linkStrength": 1,
-                  "linkDistance": 250,
-                  "scale": 0.011244132431286476,
-                  "close": true
-                }
-              },
-              "icon": "lucide-git-fork",
-              "title": "Local graph"
-            }
-          },
-          {
-            "id": "167295ffec8706e5",
+            "id": "e653ec65d64e893f",
             "type": "leaf",
             "state": {
               "type": "markdown",
               "state": {
-                "file": "index.md",
+                "file": "log.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "index"
-            }
-          },
-          {
-            "id": "dff38edbf8e5d1e8",
-            "type": "leaf",
-            "state": {
-              "type": "markdown",
-              "state": {
-                "file": "projects/stage-0/features.md",
-                "mode": "source",
-                "source": false
-              },
-              "icon": "lucide-file",
-              "title": "features"
+              "title": "log"
             }
           }
-        ],
-        "currentTab": 2
+        ]
       }
     ],
     "direction": "vertical"
@@ -239,43 +188,43 @@
       "bases:Create new base": false
     }
   },
-  "active": "dff38edbf8e5d1e8",
+  "active": "e653ec65d64e893f",
   "lastOpenFiles": [
-    "projects/stage-0/about-mcp.md",
-    "projects/stage-0/features.md",
-    "projects/stage-0/tech-stack.md",
-    "projects/stage-0/rough-architecture.md",
+    "projects/stage-5-6/fr5-fr6-review.md",
+    "projects/stage-5-6/fr5-fr6-review.md.tmp.614057.c57625c99a70",
+    "projects/stage-5-6/stage-5-6-plan.md",
+    "projects/stage-5-6/fr6-login-thoughts.md",
+    "projects/stage-5-6/fr5-playlist-thoughts.md",
+    "projects/stage-1/stage-1-plan.md",
+    "index.md.tmp.614057.3f4b6f5a834f",
+    "projects/stage-5-6/fr5-playlist-thoughts.md.tmp.614057.36a138e3c177",
+    "projects/stage-5-6/fr6-login-thoughts.md.tmp.614057.ad455e3aa430",
+    "projects/stage-5-6/stage-5-6-plan.md.tmp.614057.3fa8f449f7e0",
+    "projects/stage-5-6",
+    "projects/stage-1/jos-samuel.md.tmp.614057.36ed369c0b3a",
+    "projects/stage-1/stage-1-plan.md.tmp.614057.530c7ba62e0c",
+    "projects/stage-1/karan-mansuria.md.tmp.614057.0288b546743d",
+    "projects/stage-1/aryan-sharma.md.tmp.614057.6add1b28c20f",
+    "projects/stage-4/stage-4-plan.md",
+    "projects/stage-4/fr4-review.md",
     "projects/stage-0/our-approach.md",
+    "projects/stage-0/rough-architecture.md",
+    "projects/stage-0/features.md",
+    "projects/stage-0/about-mcp.md",
+    "projects/stage-0/tech-stack.md",
+    "projects/stage-3/stage-3-plan.md",
+    "projects/stage-3/fr3-review.md",
     "projects/stage-0/stage-0-discussion.md",
-    "projects/stage-0/sedwyTVBS",
-    "projects/stage-0/stage-0-discussion.md.tmp.614057.ee3c1fac3e61",
     "log.md",
     "note-schema.md",
-    "log.md.tmp.614057.e9b78169cde7",
-    "index.md.tmp.614057.7990ec6b3f1a",
-    "projects/stage-0/stage-0-discussion.md.tmp.614057.4a9ae2c867a2",
-    "projects/stage-0",
     "index.md",
     "resources/sdlc-requirements.md",
-    "projects/stage-1/stage-1-plan.md",
     "projects/stage-1/aryan-sharma.md",
     "projects/stage-1/karan-mansuria.md",
     "projects/stage-1/jos-samuel.md",
-    "projects/stage-1/jos-samuel.md.tmp",
-    "projects/stage-1/stage-1-plan.md.tmp",
-    "projects/stage-1/aryan-sharma.md.tmp",
-    "projects/stage-1/karan-mansuria.md.tmp",
     "resources/srs-summary.md",
     "resources/note-schema.md",
     "karan-mansuria.md",
-    "aryan-sharma.md",
-    "resources/research-backlog.md",
-    "areas/engineering-workflow.md",
-    "Welcome.md",
-    "projects/stage-1/traceability-matrix.md",
-    "projects/stage-1/adr-backlog.md",
-    "projects/stage-1/fr-1-similar-videos-status.md",
-    "projects/stage-1/work-division.md",
-    "projects/stage-1/shared-contracts.md"
+    "aryan-sharma.md"
   ]
 }
