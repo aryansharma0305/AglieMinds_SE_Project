@@ -11,7 +11,7 @@ const videoRef = process.argv[2] ?? "vid008AAAAA";
 const transport = new StdioClientTransport({
   command: "npx",
   args: ["tsx", "src/index.ts"],
-  env: { ...process.env, YOUTUBE_PROVIDER: "fixture", LOG_LEVEL: "warn" } as Record<string, string>,
+  env: { ...process.env, YOUTUBE_PROVIDER: "fixture", LOG_LEVEL: "warn", AUTO_OPEN_BROWSER: "false", CREDENTIAL_STORE: "memory" } as Record<string, string>,
   stderr: "inherit",
 });
 const client = new Client({ name: "smoke", version: "0.0.1" });
@@ -52,6 +52,35 @@ try {
   assert.equal(summary.data.video_count, 4);
   assert.equal(summary.data.subscription_count, 1);
   console.log("analyze_engagement: distinct account counts [pass]");
+
+  // FR-6 + FR-5: offline sign-in, local approval page and playlist creation, end to end.
+  const tool = async (name: string, args: Record<string, unknown> = {}) => {
+    const r = await client.callTool({ name, arguments: args });
+    return { isError: Boolean(r.isError), body: JSON.parse((r.content as { text: string }[])[0]!.text) };
+  };
+  const start = (await tool("start_authorisation", { access_mode: "curate" })).body.data;
+  const consentHtml = await (await fetch(start.consent_url)).text();
+  const googleLink = /class="button primary" href="([^"]+)"/.exec(consentHtml)![1]!.replace(/&amp;/g, "&");
+  assert.equal((await fetch(googleLink)).status, 200);
+  assert.equal((await tool("get_account_status")).body.data.write_ready, true);
+  console.log("start_authorisation: consent page + loopback callback connected [pass]");
+
+  const proposal = (await tool("propose_playlist", { topic: "python programming", total_duration_seconds: 3600, max_video_duration_seconds: 1200, language: "en" })).body.data.proposal;
+  assert(proposal.items.length > 0 && proposal.total_duration_seconds <= 3600);
+  const ids = { proposal_id: proposal.proposal_id, revision: 1 };
+  assert.equal((await tool("create_playlist", { ...ids, idempotency_key: "smoke-create-1" })).body.error.code, "APPROVAL_REQUIRED");
+  const approvalUrl = (await tool("request_playlist_confirmation", ids)).body.data.approval_page_url;
+  const approvalPage = await fetch(approvalUrl);
+  const csrf = /name="csrf" value="([^"]+)"/.exec(await approvalPage.text())![1]!;
+  const approved = await fetch(approvalUrl, { method: "POST", body: `csrf=${csrf}&action=approve`, headers: {
+    "content-type": "application/x-www-form-urlencoded", origin: new URL(approvalUrl).origin, cookie: approvalPage.headers.get("set-cookie")!.split(";")[0]! } });
+  assert.equal(approved.status, 200);
+  const created = (await tool("create_playlist", { ...ids, idempotency_key: "smoke-create-2" })).body.data.operation;
+  assert.equal(created.state, "completed");
+  assert.equal(created.added_count, proposal.items.length);
+  console.log(`create_playlist: ${created.added_count} approved videos added and verified [pass]`);
+  assert.equal((await tool("disconnect_account")).body.data.remote_revocation, "revoked");
+  console.log("disconnect_account: revoked and local data deleted [pass]");
 } finally {
   await client.close();
 }

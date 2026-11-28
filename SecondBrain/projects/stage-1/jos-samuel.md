@@ -1,13 +1,15 @@
-I am taking everything which needs the users google account. See [[stage-1-plan]] for full split.
+I am taking the account analysis features and also the MCP side and quota, since every tool goes through these. See [[stage-1-plan]] for full split.
 
-FR-6 login first because FR-3, FR-4 and Karans FR-5 all need it. Plan is OAuth code flow with PKCE and a loopback callback on 127.0.0.1. State expires in 5 min. read mode = youtube.readonly, curate mode = youtube.force-ssl. Consent page will explain what we store and how to disconnect. Refresh token will go in the OS keychain (libsecret on linux), mongo only keeps a reference to it. Disconnect deletes everything local and also revokes on google side if possible.
-
-FR-3 recommendations - likes, subscriptions and own playlists. Limits are 200 likes, 100 subs, 5 playlists x 100. Each source has equal weight. If nothing is there we return INSUFFICIENT_DATA and ask for topic, we should not call it personalised then. I need a profile ranking function from Aryans python worker for this.
+FR-3 recommendations - likes, subscriptions and own playlists. Limits are 200 likes, 100 subs, 5 playlists x 100. Each source has equal weight. If nothing is there we return INSUFFICIENT_DATA and ask for topic, we should not call it personalised then. Need Aryans login (FR-6) for the account data, till then I will use fixtures.
 
 FR-4 analysis is mostly simple maths on the fetched data - top channels/categories, duration bins, trends, comparing two periods. Main thing is we dont have watch history so we cant invent like dates or watch time. Zero baseline = percentage undefined.
 
-FR-11 quiz - user gives transcript or notes, server stores it with hash. AI client makes the questions, our server only validates: 4 choices, one answer, and the quoted excerpt must exactly match the text. No calling any LLM from server.
+FR-7 MCP side - I will split server.ts so each of us has own tools file. Every tool needs proper schema which rejects unknown fields. Same result format for all tools (schema_version, status, warnings, coverage, quota) and error format with retryable flag. Also the resources like yt://account/status and yt://quota/status, and the curate-learning-playlist prompt.
 
-I will also make the brain-ingest skill first so all of us can start adding research notes. My notes: OAuth native apps + PKCE, youtube scopes, keychain/keytar, mongo TTL indexes.
+FR-8 quota - first a dummy QuotaGate so Aryan and Karan are not blocked. Later redis lua script to reserve both buckets together, general 8000/day and search 80/day. Every call charged including retries, cache hits free. Max 2 retries, never retry quotaExceeded. Reset at pacific midnight, have to test DST also. Cache 24h for public data and 15 min for account data.
 
-doubt - if we run inside docker how will node reach the host keychain?? need to sit with Karan on this.
+Skills - brain-ingest first so all of us can start adding research notes, and local-check later since it calls the MCP tools.
+
+My research notes: MCP spec, redis lua scripts, youtube quota costs, mongo TTL indexes.
+
+doubt - if redis restarts and we lose the quota count, how do we rebuild it safely?? SRS says use a journal in mongo, need to sit with Aryan on this since he has mongo.

@@ -13,7 +13,7 @@ export interface RawVideo {
     defaultAudioLanguage?: string;
     liveBroadcastContent?: string;
   };
-  contentDetails?: { duration?: string };
+  contentDetails?: { duration?: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
   status?: { privacyStatus?: string };
 }
 
@@ -69,6 +69,21 @@ export interface ChannelProvider extends YouTubeProvider {
 export interface PageParams { maxResults: number; pageToken?: string }
 export interface AccountPage<T> { items: T[]; nextPageToken?: string; inspected?: number }
 export interface RawPlaylist { id: string; snippet?: { title?: string } }
+
+export type PlaylistPrivacy = "private" | "unlisted" | "public";
+
+/** FR-5.10: the only YouTube writes this server makes (IF-10), plus owned read-back for verification. */
+export interface PlaylistWriter {
+  readonly name: string;
+  /** playlists.insert */
+  insertPlaylist(p: { title: string; description: string; privacyStatus: PlaylistPrivacy }, beforeWrite?: () => void): Promise<{ id: string }>;
+  /** playlistItems.insert at an explicit position. */
+  insertPlaylistItem(p: { playlistId: string; videoId: string; position: number }, beforeWrite?: () => void): Promise<{ id: string }>;
+  /** playlists.list id=...; null when the playlist is not visible to the connected account. */
+  getPlaylist(id: string): Promise<{ id: string; title: string; description: string; privacyStatus: string } | null>;
+  /** playlistItems.list for an owned playlist; video IDs in playlist order. */
+  listPlaylistItems(playlistId: string): Promise<string[]>;
+}
 
 /** Account reads are bound to the credential supplied by the server, never a tool argument. */
 export interface AccountProvider {

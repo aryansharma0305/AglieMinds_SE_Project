@@ -5,9 +5,9 @@ import type { AccountProvider, AccountPage, PageParams, PlaylistItemsParams, Raw
 const pageResult = <T>(items: T[], nextPageToken?: string, inspected = items.length): AccountPage<T> =>
   ({ items, nextPageToken, ...(inspected !== items.length ? { inspected } : {}) });
 
-/** Read-only OAuth adapter. Tokens stay in Node memory; no persistence or refresh is claimed. */
+/** Read-only OAuth adapter. Tokens come from the FR-6 auth service (refreshed there) and stay in Node memory. */
 export class YouTubeAccountProvider implements AccountProvider {
-  constructor(private accessToken: () => string | undefined, private fetchImpl: typeof fetch = fetch) {}
+  constructor(private accessToken: () => string | undefined | Promise<string | undefined>, private fetchImpl: typeof fetch = fetch) {}
 
   async currentChannelId(): Promise<string> {
     const r = await this.get<{ items?: { id: string }[] }>("channels", { part: "id", mine: "true" });
@@ -16,7 +16,7 @@ export class YouTubeAccountProvider implements AccountProvider {
   }
 
   private async get<T>(resource: string, params: Record<string, string | number | undefined>): Promise<T> {
-    const token = this.accessToken();
+    const token = await this.accessToken();
     if (!token) throw new AppError(ErrorCode.AUTH_REQUIRED, "Connect a Google account with youtube.readonly access before using account sources.");
     const url = new URL(`https://www.googleapis.com/youtube/v3/${resource}`);
     for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));

@@ -16,4 +16,8 @@ Stage 4: [[stage-4-plan]] - Jos's plan for FR-4 engagement analysis.
 
 FR-4 checks and results: [[fr4-review]].
 
+Stage 5-6: [[stage-5-6-plan]] - Aryan's plan for FR-6 login and FR-5 playlist creation. Thoughts in [[fr6-login-thoughts]] and [[fr5-playlist-thoughts]].
+
+FR-5 and FR-6 checks and results: [[fr5-fr6-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

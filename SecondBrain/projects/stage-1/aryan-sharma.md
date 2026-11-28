@@ -1,17 +1,17 @@
-My part is basically all the public search stuff and the MCP side. Overall plan is in [[stage-1-plan]].
+My part is FR-1, and then login, playlist creation and quiz. Basically everything which touches the users account or saves something for them. Overall plan is in [[stage-1-plan]].
 
-**FR-1** is done in basic form (commit `143b221`). Seed video -> keywords from python -> search upto 4 pages / 100 candidates -> TF-IDF rank -> sort by score then id. Still pending things: `get_video` tool is not there (local-check needs it), result format is missing schema_version and quota, schemas dont reject unknown fields yet, and no nock tests for the live provider.
+**FR-1** is done in basic form (commit `143b221`). Seed video -> keywords from python -> search upto 4 pages / 100 candidates -> TF-IDF rank -> sort by score then id. Still pending things: `get_video` tool is not there (local-check needs it), and no nock tests for the live provider.
 
-**FR-2 similar channels** - resolve channel from id or @handle using channels.list. Wrong format and channel not found should give different errors. Profile will be title + description + max 10 recent uploads, then search max 20 channels and rank by TF-IDF. Subscriber count should not matter at all. If a channel can't be scored we dont make up a score.
+**FR-6 login** - I will do this first because FR-5 and Jos's FR-3, FR-4 need a connected account. OAuth code flow with PKCE and a loopback callback on 127.0.0.1, state expires in 5 min. read mode = youtube.readonly, curate mode = youtube.force-ssl. Refresh token goes in OS keychain, mongo only keeps a reference. Disconnect deletes all local data and revokes on google side if possible. I will give a dummy `AccountContext` early so others are not blocked.
 
-**FR-9 compare** - two sources, each a video or playlist (first 100 items). Show count, total duration, unknown durations seperately (not as 0), channels, languages, shared videos and one similarity score.
+**FR-5 playlist** - this is the biggest one. Flow is propose -> preview -> user approves on local page -> create. Videos are picked greedy by similarity untill total time fits, constraints are never relaxed by us. Proposal expires in 10 min and any edit makes a new revision. Approval only by POST from local page with csrf token, AI client cant approve. Before creating recheck everything again, and use idempotency key so same request dont make 2 playlists. If it fails in between save what happened so we can resume only missing items.
 
-**FR-10 connect topics** - my idea is to make a graph of videos where edge = similarity > 0, then find path from topic A to topic B where the weakest link is strongest, max_steps videos. If no path then NO_TOPIC_PATH, we will not add random videos. Not fully sure about this approch, will discuss with you guys.
+**FR-11 quiz** - user gives transcript or notes, server stores it with hash. AI client makes the questions, server only validates them (4 choices, one answer, quoted excerpt must exactly match). No LLM call from our server.
 
-**FR-7** - I will split server.ts per person, add the resources (yt://account/status, yt://quota/status etc) and the curate-learning-playlist prompt.
+I also own mongo setup since all my FRs save data there.
 
-Skills: local-check (build, test, start, call get_video, report pass/fail) and brain-query.
+Skill: video-to-playlist, this is the main demo one so I will make it after FR-5 is stable.
 
-For stage 1 I will do AGENTS.md, CI skeleton, branch protection, and my research notes on MCP spec, TF-IDF, modular monolith and youtube search api. Also ADR for monolith + python worker.
+For stage 1 I will do AGENTS.md, branch protection, and research notes on OAuth + PKCE, youtube scopes, idempotency keys and csrf. ADR for the approval design.
 
-One worry - search.list is 100 units per page, so FR-2 and FR-10 can eat quota fast. Need to fix default pages with Karan.
+One worry - negative cases in FR-5 (no approval, expired, forged) must give zero writes to youtube. Will write those tests first before the actual create code.

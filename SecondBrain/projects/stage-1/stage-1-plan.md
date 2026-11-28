@@ -14,21 +14,20 @@ I (Aryan) have already made FR-1 (similar videos) on branch `feature/mcp-similar
 | Jos   | FR-3, FR-4, FR-7, FR-8   |
 | Karan | FR-2, FR-9, FR-10        |
 
-
-
-Karan has less FRs because FR-5 and FR-8 are the toughest ones honestly.
+Rough idea behind this - Aryan takes login and everything that writes or stores user stuff (playlist, quiz). Jos takes account analysis plus the MCP side and quota, since every tool goes through those. Karan takes all the public search features which reuse FR-1 search and python scoring.
 
 **Things we must agree before starting parallel work** (otherwise merge conflicts and rework):
-- result format for every tool: schema_version, request_id, status, data, warnings, coverage, quota (IF-06). I will update `core/result.ts` for this.
-- error codes list. Everyone adds their own codes in `core/errors.ts`, I will add retryable flag (IF-08).
-- I will split `mcp/server.ts` so each person has own file `mcp/tools/<area>.ts`, less conflicts.
-- Karan gives a dummy `QuotaGate` first so me and Jos can call it from day one.
-- Jos gives a dummy `AccountContext` (always "not connected") and the mongo repo style, every query filtered by channel id.
+- result format for every tool: schema_version, request_id, status, data, warnings, coverage, quota (IF-06). Jos will update `core/result.ts` for this as part of FR-7.
+- error codes list. Everyone adds their own codes in `core/errors.ts`, Jos adds the retryable flag (IF-08).
+- Jos will split `mcp/server.ts` so each person has own file `mcp/tools/<area>.ts`, less conflicts.
+- Jos gives a dummy `QuotaGate` first so me and Karan can call it from day one.
+- I give a dummy `AccountContext` (always "not connected") and the mongo repo style, every query filtered by channel id.
 
 **Stage 1 todo**
 - [x] SRS
 - [x] obsidian vault with PARA, index, log
-- [ ] AGENTS.md + CI skeleton (me), secret scan (Jos), docker build (Karan)
+- [x] CI skeleton (me)
+- [ ] AGENTS.md (me), secret scan check in CI (Jos), docker build (Karan)
 - [ ] brain-ingest skill (Jos) and atleast 10 research notes, minimum 3-4 each
 - [ ] ADR drafts in `docs/adr/`, each one should cite a research note
 - [ ] stage 1 review note in the end

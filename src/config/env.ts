@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** Empty values (e.g. `GOOGLE_CLIENT_ID=` copied from .env.example) mean "not set". */
+const optionalText = <T extends z.ZodType>(schema: T) => z.preprocess((v) => (typeof v === "string" && v.trim() === "" ? undefined : v), schema.optional());
+
 const EnvSchema = z.object({
   /** "live" calls the YouTube Data API v3; "fixture" serves offline sample data. */
   YOUTUBE_PROVIDER: z.enum(["live", "fixture"]).default("fixture"),
@@ -16,6 +19,18 @@ const EnvSchema = z.object({
   MCP_HTTP_HOST: z.string().default("127.0.0.1"),
   MCP_HTTP_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** FR-6: Google OAuth "Desktop app" client. Not needed with fixtures. */
+  GOOGLE_CLIENT_ID: optionalText(z.string().trim().min(1)),
+  GOOGLE_CLIENT_SECRET: optionalText(z.string().trim().min(1)),
+  /** Loopback page server for consent, OAuth callback and playlist approval. 0 = any free port. */
+  LOCAL_WEB_HOST: z.enum(["127.0.0.1", "::1"]).default("127.0.0.1"),
+  LOCAL_WEB_PORT: z.coerce.number().int().min(0).max(65_535).default(0),
+  /** auto: OS keychain (libsecret) in live mode when available, otherwise session-only memory. */
+  CREDENTIAL_STORE: z.enum(["auto", "keychain", "memory"]).default("auto"),
+  /** Open consent/approval pages automatically in the user's browser. */
+  AUTO_OPEN_BROWSER: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** ISO region the playlist is for (FR-5.2 regional availability), e.g. IN or US. */
+  PLAYLIST_REGION: optionalText(z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/)),
 });
 
 export type Env = z.infer<typeof EnvSchema>;
@@ -25,7 +40,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
   if (!parsed.success) throw new Error(`Invalid configuration in: ${parsed.error.issues.map((i) => i.path.join(".")).join(", ")}`);
   const env = parsed.data;
   if (env.YOUTUBE_PROVIDER === "live" && !env.YOUTUBE_API_KEY) throw new Error("YOUTUBE_API_KEY is required when YOUTUBE_PROVIDER=live");
-  if (env.YOUTUBE_PROVIDER === "live" && env.YOUTUBE_ACCESS_TOKEN && env.MCP_TRANSPORT === "http" && !["127.0.0.1", "::1"].includes(env.MCP_HTTP_HOST)) {
+  if (env.YOUTUBE_PROVIDER === "live" && env.MCP_TRANSPORT === "http" && !["127.0.0.1", "::1"].includes(env.MCP_HTTP_HOST)) {
     throw new Error("Live account access over HTTP requires a loopback host (127.0.0.1 or ::1). Use stdio or bind locally.");
   }
   return env;

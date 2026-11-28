@@ -21,9 +21,10 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 to FR-4)
+## Current Status (FR-1 to FR-6)
 
-This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations** and **FR-4 Engagement Analysis**.
+This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations**, **FR-4 Engagement Analysis**,
+**FR-5 Constraint-Based Playlist Creation** and **FR-6 Account Authorisation and Disconnection**.
 The other features listed above are planned and not yet implemented.
 
 | Tool | Inputs | Purpose |
@@ -32,6 +33,14 @@ The other features listed above are planned and not yet implemented.
 | `find_similar_channels` | `channel_ref` (channel ID, @handle or channel URL), optional `limit` (1-25, default 10) | Ranked channels using channel title/description and a sample of recent uploads, with scores, matched terms and evidence limits |
 | `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
 | `analyze_engagement` | Required `sources`, optional `playlist_ids`, two `periods`, snapshot options | Distinct channel/category counts, duration statistics, labelled trends and comparisons |
+| `get_account_status` | none | Connection, channel, read/curate access and whether playlist creation is possible |
+| `start_authorisation` | `access_mode`: `read` or `curate` | Opens the local consent page, then Google sign-in (PKCE, loopback callback) |
+| `disconnect_account` | none | Revokes Google access, deletes local credentials and account records, invalidates approvals |
+| `propose_playlist` | `topic`, `total_duration_seconds`, `max_video_duration_seconds`, `language`; optional `seed_video_ref`, `min_total_duration_seconds`, `max_items`, `title`, `description`, `privacy` | Preview playlist that fits every limit. Writes nothing |
+| `request_playlist_confirmation` | `proposal_id`, `revision` | Opens the local approval page. Only the user can approve there |
+| `create_playlist` | `proposal_id`, `revision`, `idempotency_key` | Creates exactly the approved playlist, then verifies it |
+| `propose_playlist_resume` / `resume_playlist` | `operation_id` (+ `proposal_id`, `revision`, `resume_key`) | Preview and add only the missing approved items of a partial playlist |
+| `get_operation_status` | `operation_id` | Progress and recovery state of a creation |
 
 How it works: the seed video is resolved (`videos.list`), search terms are extracted from its metadata, up to
 100 unique candidates are gathered from at most 4 search pages (`search.list`), and a private Python worker ranks
@@ -139,9 +148,9 @@ access returns `AUTH_REQUIRED`. Network/quota failures are returned as errors; i
 sources/lists are reported as gaps while other usable selected sources can still contribute.
 
 **Live account access:** set `YOUTUBE_PROVIDER=live`, supply `YOUTUBE_API_KEY` for public discovery,
-and inject an existing short-lived Google OAuth access token into the server environment as
-`YOUTUBE_ACCESS_TOKEN`, with the `https://www.googleapis.com/auth/youtube.readonly` scope. An API key
-alone cannot access account sources. Keep tokens out of tool arguments, source files, notes and
+and connect an account with `start_authorisation` (see [Account connection (FR-6)](#account-connection-fr-6)).
+As a developer fallback when nobody is signed in, a short-lived `youtube.readonly` access token can still be
+injected as `YOUTUBE_ACCESS_TOKEN`. An API key alone cannot access account sources. Keep tokens out of tool arguments, source files, notes and
 shell history. The app uses the token only in Node memory and only as an HTTPS Authorization header;
 it does not save credentials or send them to the worker. Fixture mode uses synthetic account data
 and needs no credentials.
@@ -150,14 +159,11 @@ The worker receives normalised source text with per-call ordinal document IDs ra
 collection IDs. `used` counts unique records with non-empty metadata supplied for scoring; text
 containing only stopwords can subsequently be discarded by the scorer.
 
-Full interactive consent, secure refresh-token storage, automatic token refresh and disconnect tools
-remain **FR-6 work**. This PR does not claim saved login support. When access expires, renew it through
-your OAuth client and restart the server with the new environment. To stop access, stop the process
-and remove the supplied token; revoke the grant in [Google account permissions](https://myaccount.google.com/permissions)
-when needed. Profiles exist only for the call and are not stored in MongoDB or on disk. Recommendation
+Consent, secure refresh-token storage, automatic refresh and disconnect are provided by FR-6
+(`start_authorisation`, `disconnect_account`). Profiles exist only for the call and are not stored in MongoDB or on disk. Recommendation
 metadata and matched interest terms reach the configured AI client, whose separate data policy and
-retention apply. Use account access only with a trusted client on your own machine. HTTP mode with
-a live account token requires a numeric loopback binding (`127.0.0.1` or `::1`); remote account access
+retention apply. Use account access only with a trusted client on your own machine. All live HTTP
+servers require a numeric loopback binding (`127.0.0.1` or `::1`), including OAuth login without a legacy token; remote account access
 and multi-user sessions are not supported.
 
 API references: [liked videos](https://developers.google.com/youtube/v3/docs/videos/list),
@@ -204,10 +210,53 @@ Count differences are observations, not claims about newly watched, deleted or e
 The supplied SRS references DR-03 without defining its retention period; this implementation uses
 the explicit FR-8 account-data limit of 15 minutes rather than assuming longer storage.
 
-Live access has the same runtime-token setup and FR-6 limitations described above. Aggregate results
+Live access uses the same FR-6 account connection described above. Aggregate results
 reach your configured AI client under its own policy. The tool can save local snapshots with consent
 but never changes YouTube data. Timestamp references: [subscriptions](https://developers.google.com/youtube/v3/docs/subscriptions#snippet.publishedAt),
 [playlist items](https://developers.google.com/youtube/v3/docs/playlistItems#snippet.publishedAt).
+
+### Account connection (FR-6)
+
+`start_authorisation` opens a local page (`http://127.0.0.1:<port>/consent/...`) that explains the requested
+permission, what is stored and how to disconnect, then continues to Google. Sign-in uses the OAuth authorisation
+code flow with **PKCE (S256)**, a random single-use `state` that expires after **5 minutes**, and a Desktop-client
+**loopback** redirect. `read` asks only for `youtube.readonly`; `curate` asks for `youtube.force-ssl`, which is
+needed to create playlists. Denied consent stores nothing.
+
+- **Tokens:** the refresh token goes to the OS credential store (libsecret `secret-tool` on Linux). If no secure
+  store is available, login lasts only until the server stops. Access tokens stay in memory and are never logged
+  or returned by tools. An expired access token is refreshed at most once per request; revoked access clears the
+  login and asks for consent again. In OAuth "Testing" mode Google expires refresh tokens after **7 days**.
+- **Channel:** a Google account without a YouTube channel can connect, but playlist creation returns
+  `CHANNEL_REQUIRED`. Connecting a different account requires `disconnect_account` first.
+- **Disconnect:** revokes with Google when reachable, deletes local credentials, proposals, approvals and
+  operations. A failed remote revocation is reported separately with Google's link.
+
+Live setup: create an OAuth client of type **Desktop app** in the same Google Cloud project, enable YouTube Data
+API v3, add yourself as a test user, and set `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`. With fixtures, an
+offline stand-in for Google runs the same flow, so no account is needed.
+
+### Playlist creation (FR-5)
+
+1. `propose_playlist` searches up to 100 candidates (4 pages), keeps only unique, public, non-live videos with a
+   known duration of at most `max_video_duration_seconds`, the requested declared language and verified regional
+   availability, and adds them in descending similarity (ID tie-break) only while they fit `total_duration_seconds`.
+   This is greedy, not a guaranteed best selection. Nothing fitting, or a total below `min_total_duration_seconds`,
+   returns `NO_FEASIBLE_PLAYLIST`; limits are never relaxed. Privacy defaults to **private**.
+2. `request_playlist_confirmation` opens the approval page with the account, title, description, privacy, ordered
+   videos, durations, limits and shortfall. **Approve** and **Cancel** are POST-only buttons protected by a CSRF
+   token, an Origin check and a Host check; opening or closing the page approves nothing. The AI client has no
+   way to approve. Previews and approvals expire **10 minutes** after the preview; an approval works once.
+3. `create_playlist` re-checks the account, scope, approval, current video eligibility and durations, and quota,
+   saves the operation, then calls `playlists.insert` and `playlistItems.insert` in the approved order and reads the
+   playlist back to verify items, title and privacy. Repeating an `idempotency_key` returns the same operation;
+   reusing it for different content fails with `IDEMPOTENCY_CONFLICT`.
+4. If creation stops part way, the result says exactly what exists. `propose_playlist_resume` re-reads the
+   playlist and previews only the missing approved items; after a new approval, `resume_playlist` adds them
+   without duplicating anything.
+
+Current limits: proposals, approvals and operations are kept in memory (MongoDB is planned), and the quota gate
+is a pass-through until FR-8. Set `PLAYLIST_REGION` (e.g. `IN`) so region-restricted videos can be checked.
 
 ## Running Locally
 
