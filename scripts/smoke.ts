@@ -1,30 +1,43 @@
 /**
- * Smoke test: spawns the MCP server over stdio, lists tools, and calls find_similar_videos.
- * Usage: npm run smoke   (requires `npm run db:up`; uses the fixture provider unless YOUTUBE_PROVIDER=live)
+ * Smoke test: spawns the MCP server over stdio and checks both discovery tools.
+ * Usage: npm run smoke   (uses offline fixtures and requires the Python worker dependencies)
  *        npm run smoke -- <video_ref>
  */
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import assert from "node:assert/strict";
 
 const videoRef = process.argv[2] ?? "vid008AAAAA";
 const transport = new StdioClientTransport({
   command: "npx",
   args: ["tsx", "src/index.ts"],
-  env: { ...process.env, YOUTUBE_PROVIDER: process.env.YOUTUBE_PROVIDER ?? "fixture", LOG_LEVEL: "warn" } as Record<string, string>,
+  env: { ...process.env, YOUTUBE_PROVIDER: "fixture", LOG_LEVEL: "warn" } as Record<string, string>,
   stderr: "inherit",
 });
 const client = new Client({ name: "smoke", version: "0.0.1" });
-await client.connect(transport);
+try {
+  await client.connect(transport);
+  const tools = (await client.listTools()).tools;
+  console.log("tools:", tools.map((t) => t.name));
+  assert(tools.some((t) => t.name === "find_similar_channels"));
 
-const tools = (await client.listTools()).tools;
-console.log("tools:", tools.map((t) => t.name));
+  const call = async (name: string, args: Record<string, unknown>, errorCode?: string) => {
+    const r = await client.callTool({ name, arguments: args });
+    const result = JSON.parse((r.content as { text: string }[])[0]!.text);
+    assert.equal(Boolean(r.isError), Boolean(errorCode));
+    if (errorCode) assert.equal(result.error.code, errorCode);
+    else { assert.equal(result.status, "ok"); assert(result.data.results.length > 0); }
+    console.log(`${name}: ${errorCode ?? `${result.data.results.length} ranked results`} [pass]`);
+    return result;
+  };
 
-const call = async (args: Record<string, unknown>) => {
-  const r = await client.callTool({ name: "find_similar_videos", arguments: args });
-  console.log(`\n--- find_similar_videos ${JSON.stringify(args)}${r.isError ? " [isError]" : ""}`);
-  console.log((r.content as { text: string }[])[0]?.text);
-};
-
-await call({ video_ref: videoRef, limit: 5, language: "en" });
-await call({ video_ref: "https://evil.example.com/watch?v=vid001AAAAA" }); // rejected: not a YouTube host
-await client.close();
+  await call("find_similar_videos", { video_ref: videoRef, limit: 5, language: "en" });
+  await call("find_similar_videos", { video_ref: "https://evil.example.com/watch?v=vid001AAAAA" }, "INVALID_INPUT");
+  const byHandle = await call("find_similar_channels", { channel_ref: "@pyacademy", limit: 5 });
+  const byId = await call("find_similar_channels", { channel_ref: "UCfixturepyacademyxxxxxx", limit: 5 });
+  assert.deepEqual(byHandle.data.results, byId.data.results);
+  await call("find_similar_channels", { channel_ref: "https://evil.example.com/@pyacademy" }, "INVALID_INPUT");
+  await call("find_similar_channels", { channel_ref: "@missingchannel" }, "CHANNEL_UNAVAILABLE");
+} finally {
+  await client.close();
+}

@@ -36,3 +36,28 @@ export interface YouTubeProvider {
   /** search.list part=id type=video. */
   searchVideos(p: SearchParams): Promise<SearchPage>;
 }
+
+export interface RawChannel {
+  id: string;
+  snippet?: { title?: string; description?: string; customUrl?: string };
+  contentDetails?: { relatedPlaylists?: { uploads?: string } };
+}
+
+export interface ChannelSearchParams {
+  q: string;
+  maxResults: number;
+  pageToken?: string;
+}
+
+export interface PlaylistItemsParams {
+  playlistId: string;
+  maxResults: number;
+  pageToken?: string;
+}
+
+/** Public-data additions used by FR-2; keep adapters replaceable (DC-04). */
+export interface ChannelProvider extends YouTubeProvider {
+  channelsList(ref: { id: string } | { forHandle: string }): Promise<RawChannel[]>;
+  searchChannels(params: ChannelSearchParams): Promise<SearchPage>;
+  playlistItemsList(params: PlaylistItemsParams): Promise<SearchPage>;
+}

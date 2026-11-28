@@ -6,10 +6,11 @@ import { logger } from "./core/logger.js";
 import { MCP_PATH, startHttpServer } from "./mcp/http.js";
 import { buildServer } from "./mcp/server.js";
 import { FixtureProvider } from "./providers/fixtureProvider.js";
-import type { YouTubeProvider } from "./providers/types.js";
+import type { ChannelProvider } from "./providers/types.js";
 import { YouTubeApiProvider } from "./providers/youtubeApi.js";
 import { CatalogService } from "./services/catalog.js";
 import { DiscoveryService } from "./services/discovery.js";
+import { ChannelDiscoveryService } from "./services/channels.js";
 import { PythonScoringClient } from "./worker/scoringClient.js";
 
 // Resolve paths relative to the project root, not the MCP client's working directory.
@@ -20,22 +21,23 @@ async function main() {
   const env = loadEnv();
   logger.setLevel(env.LOG_LEVEL);
 
-  const provider: YouTubeProvider =
+  const provider: ChannelProvider =
     env.YOUTUBE_PROVIDER === "live" ? new YouTubeApiProvider(env.YOUTUBE_API_KEY!) : new FixtureProvider(abs(env.FIXTURE_PATH));
 
   const scorer = new PythonScoringClient(abs(env.PYTHON_BIN), abs(env.WORKER_SCRIPT), env.WORKER_TIMEOUT_MS);
   await scorer.start().catch((e) => logger.error("scoring worker failed to start", { err: String(e) }));
 
   const discovery = new DiscoveryService(new CatalogService(provider), scorer, env.SEARCH_PAGES_PER_CALL);
+  const channels = new ChannelDiscoveryService(provider, scorer, env.SEARCH_PAGES_PER_CALL);
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
-    const http = await startHttpServer(() => buildServer(discovery), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
+    const http = await startHttpServer(() => buildServer(discovery, channels), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
     closeTransport = () => new Promise((r) => http.close(r));
     const url = `http://${env.MCP_HTTP_HOST}:${env.MCP_HTTP_PORT}${MCP_PATH}`;
     logger.info("mcp server ready", { provider: provider.name, transport: "http", url });
   } else {
-    const server = buildServer(discovery);
+    const server = buildServer(discovery, channels);
     await server.connect(new StdioServerTransport());
     closeTransport = () => server.close();
     logger.info("mcp server ready", { provider: provider.name, transport: "stdio" });
