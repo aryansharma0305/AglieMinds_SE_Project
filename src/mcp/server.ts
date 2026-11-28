@@ -88,7 +88,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
       return okResult(ctx, out.data, out.coverage);
     } catch (error) {
       const e = toAppError(error);
-      logger.warn("tool error", { request_id: ctx.requestId, tool: "get_video", error_code: e.code });
+      logger.warn("tool error", { request_id: ctx.requestId, tool: "get_video", error_code: e.code, reason: e.reason });
       return errorResult(ctx, e);
     }
   });
@@ -156,7 +156,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
       } catch (error) {
         const e = toAppError(error);
         // Account collection contents, queries and upstream error bodies never enter logs.
-        logger.warn("tool error", { request_id: ctx.requestId, tool: "recommend_videos", error_code: e.code });
+        logger.warn("tool error", { request_id: ctx.requestId, tool: "recommend_videos", error_code: e.code, reason: e.reason });
         return errorResult(ctx, e);
       }
     },
@@ -178,7 +178,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
         return okResult(ctx, out.data, out.coverage);
       } catch (error) {
         const e = toAppError(error);
-        logger.warn("tool error", { request_id: ctx.requestId, tool: name, error_code: e.code });
+        logger.warn("tool error", { request_id: ctx.requestId, tool: name, error_code: e.code, reason: e.reason });
         return errorResult(ctx, e);
       }
     },
