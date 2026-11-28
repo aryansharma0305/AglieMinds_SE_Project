@@ -1,6 +1,6 @@
 /**
- * Quota boundary used before YouTube writes (FR-5.9). The real Redis-backed gate belongs to FR-8;
- * until then the no-op gate lets everything through and the interface keeps callers unchanged.
+ * Quota boundary for whole-operation reservations. QuotaService draws actual attempts from these
+ * tickets and releases unused units when the request finishes.
  */
 export interface QuotaUnits { general: number; search: number }
 
@@ -9,9 +9,5 @@ export interface QuotaGate {
   reserve(units: QuotaUnits): Promise<void>;
 }
 
-export class NoopQuotaGate implements QuotaGate {
-  async reserve(): Promise<void> { /* FR-8 pending */ }
-}
-
-/** YouTube Data API v3 costs used by FR-5 (FR-8.1 will move these into the versioned cost table). */
+/** Costs shared with the versioned granular table in quota/backend.ts. */
 export const COST = { list: 1, insert: 50 } as const;

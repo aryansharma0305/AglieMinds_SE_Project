@@ -10,20 +10,21 @@ export class YouTubeAccountProvider implements AccountProvider {
   constructor(private accessToken: () => string | undefined | Promise<string | undefined>, private fetchImpl: typeof fetch = fetch) {}
 
   async currentChannelId(): Promise<string> {
-    const r = await this.get<{ items?: { id: string }[] }>("channels", { part: "id", mine: "true" });
+    const r = await this.get<{ items?: { id: string }[] }>("channels", { part: "id", mine: "true" }, true);
     if (r.items?.length !== 1 || !r.items[0]?.id) throw new AppError(ErrorCode.AUTH_REQUIRED, "Connect an account with a YouTube channel before saving or comparing snapshots.");
     return r.items[0].id;
   }
 
-  private async get<T>(resource: string, params: Record<string, string | number | undefined>): Promise<T> {
+  private async get<T>(resource: string, params: Record<string, string | number | undefined>, fresh = false): Promise<T> {
     const token = await this.accessToken();
     if (!token) throw new AppError(ErrorCode.AUTH_REQUIRED, "Connect a Google account with youtube.readonly access before using account sources.");
     const url = new URL(`https://www.googleapis.com/youtube/v3/${resource}`);
     for (const [key, value] of Object.entries(params)) if (value !== undefined) url.searchParams.set(key, String(value));
     let response: Response;
     try {
-      response = await this.fetchImpl(url, { headers: { accept: "application/json", authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: "error" });
-    } catch {
+      response = await this.fetchImpl(url, { headers: { accept: "application/json", authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000), redirect: "error", ...(fresh ? { cache: "no-store" } : {}) });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(ErrorCode.PROVIDER_FAILURE, "Could not reach YouTube account data. Check the connection and retry.", { reason: "network" });
     }
     if (response.status === 401) throw new AppError(ErrorCode.AUTH_REQUIRED, "Google account access expired or was revoked. Supply renewed youtube.readonly access and retry.");

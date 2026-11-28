@@ -15,7 +15,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:py": "node scripts/test-python.mjs",
     "test": "vitest run",
-    "smoke": "tsx scripts/smoke.ts"
+    "smoke": "tsx scripts/smoke.ts",
+    "quota:recover": "tsx src/quota/recover.ts",
+    "test:quota:integration": "node scripts/test-quota-integration.mjs"
   },
   "repository": {
     "type": "git",
@@ -32,6 +34,8 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
     "dotenv": "18.0.10",
+    "mongodb": "7.9.1",
+    "redis": "6.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

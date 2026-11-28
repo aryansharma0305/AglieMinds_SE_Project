@@ -44,7 +44,7 @@ describe("FR-3 through MCP with real scoring", () => {
 
   it("registers a read-only strict tool alongside both existing discovery tools", async () => {
     const tools = (await client.listTools()).tools;
-    expect(tools.map((t) => t.name)).toEqual(["find_similar_videos", "find_similar_channels", "recommend_videos"]);
+    expect(tools.map((t) => t.name)).toEqual(["get_video", "find_similar_videos", "find_similar_channels", "recommend_videos"]);
     const tool = tools.find((t) => t.name === "recommend_videos")!;
     expect(tool.annotations?.readOnlyHint).toBe(true);
     expect(tool.inputSchema.additionalProperties).toBe(false);

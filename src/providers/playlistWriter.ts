@@ -1,6 +1,7 @@
 import { AppError, ErrorCode } from "../core/errors.js";
 import { safeYouTubeReason } from "./youtubeErrors.js";
 import type { PlaylistPrivacy, PlaylistWriter } from "./types.js";
+import { BEFORE_DISPATCH, type GuardedRequestInit } from "./guardedFetch.js";
 
 const BASE = "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 10_000;
@@ -57,23 +58,24 @@ export class YouTubePlaylistWriter implements PlaylistWriter {
   private async call<T>(method: "GET" | "POST", resource: string, params: Record<string, string | number | undefined>, body?: unknown, beforeWrite?: () => void): Promise<T> {
     const url = new URL(`${BASE}/${resource}`);
     for (const [k, v] of Object.entries(params)) if (v !== undefined) url.searchParams.set(k, String(v));
-    let token = await this.tokens.accessToken();
+    const token = await this.tokens.accessToken();
     if (!token) throw new AppError(ErrorCode.AUTH_REQUIRED, "No YouTube account is connected. Call start_authorisation with access_mode 'curate'.");
-    for (let attempt = 0; attempt < 2; attempt++) {
+    {
       beforeWrite?.();
       let res: Response;
       try {
         res = await this.fetchImpl(url, {
           method, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "error",
+          cache: "no-store", [BEFORE_DISPATCH]: beforeWrite,
           headers: { authorization: `Bearer ${token}`, accept: "application/json", ...(body ? { "content-type": "application/json" } : {}) },
           ...(body ? { body: JSON.stringify(body) } : {}),
-        });
-      } catch {
+        } as GuardedRequestInit);
+      } catch (error) {
+        if (error instanceof AppError) throw error;
         throw new AppError(ErrorCode.PROVIDER_FAILURE, "Could not reach YouTube. The result of this step is unknown.",
           { reason: method === "POST" ? "network_uncertain" : "network" });
       }
-      // FR-6.4: one refresh after a rejected token, then give up.
-      if (res.status === 401 && attempt === 0) { token = await this.tokens.refreshAfterRejection(); continue; }
+      // Expired tokens refresh before dispatch. Rejected requests are never replayed here.
       if (res.status === 401) throw new AppError(ErrorCode.AUTH_REQUIRED, "Google access was rejected. Connect the account again with start_authorisation.");
       if (!res.ok) {
         let reason = `http_${res.status}`;
@@ -89,7 +91,6 @@ export class YouTubePlaylistWriter implements PlaylistWriter {
       try { return await res.json() as T; }
       catch { throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube returned an unreadable response.", { reason: method === "POST" ? "network_uncertain" : "invalid_response" }); }
     }
-    throw new AppError(ErrorCode.INTERNAL, "unreachable");
   }
 }
 

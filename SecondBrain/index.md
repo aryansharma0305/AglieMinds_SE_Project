@@ -20,4 +20,8 @@ Stage 5-6: [[stage-5-6-plan]] - Aryan's plan for FR-6 login and FR-5 playlist cr
 
 FR-5 and FR-6 checks and results: [[fr5-fr6-review]].
 
+Stage 7-8: [[stage-7-8-plan]] - Jos's plan for FR-7 tool contracts and FR-8 quota management.
+
+FR-7 and FR-8 checks and results: [[fr7-fr8-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

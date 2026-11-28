@@ -63,7 +63,7 @@ export class AuthService implements AccountAccess {
   private account: ActiveAccount | null = null;
   private restored = false;
   private refreshing: Promise<string> | null = null;
-  private disconnectListeners: ((channelId: string | null) => void)[] = [];
+  private disconnectListeners: ((channelId: string | null) => void | Promise<void>)[] = [];
   private lastWarning: string | null = null;
   private generation = 0;
   private disconnecting = false;
@@ -78,7 +78,7 @@ export class AuthService implements AccountAccess {
   ) {}
 
   /** FR-6.5 / FR-5.8: proposals, approvals and operations of the account are dropped on disconnect. */
-  onDisconnect(listener: (channelId: string | null) => void) { this.disconnectListeners.push(listener); }
+  onDisconnect(listener: (channelId: string | null) => void | Promise<void>) { this.disconnectListeners.push(listener); }
 
   async status() {
     await this.restore();
@@ -302,7 +302,8 @@ export class AuthService implements AccountAccess {
     this.generation++;
     this.account = null;
     this.refreshing = null;
-    for (const listener of this.disconnectListeners) listener(channelId);
+    const cleanup = this.disconnectListeners.map((listener) => listener(channelId));
+    await Promise.allSettled(cleanup);
     await this.withStore(() => this.store.clear()).catch(() => logger.warn("credential store clear failed"));
   }
 

@@ -1,0 +1,24 @@
+name: agileminds-quota
+services:
+  redis:
+    image: redis:7.4.2
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+    ports: ["127.0.0.1:6389:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+  mongo:
+    image: mongo:8.0.5
+    ports: ["127.0.0.1:27029:27017"]
+    volumes: ["mongo-data:/data/db"]
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+volumes:
+  redis-data:
+  mongo-data:

@@ -21,17 +21,22 @@ export const ErrorCode = {
   IDEMPOTENCY_CONFLICT: "IDEMPOTENCY_CONFLICT",
   OPERATION_STATE: "OPERATION_STATE",
   QUOTA_EXCEEDED: "QUOTA_EXCEEDED",
+  QUOTA_UNCERTAIN: "QUOTA_UNCERTAIN",
+  RATE_LIMITED: "RATE_LIMITED",
+  DEADLINE_EXCEEDED: "DEADLINE_EXCEEDED",
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
 export class AppError extends Error {
   /** Underlying reason (e.g. a YouTube error reason) for logs only; never shown to the client. */
   readonly reason?: string;
+  readonly retryAfterMs?: number;
 
-  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string } = {}) {
+  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string; retryAfterMs?: number } = {}) {
     super(message);
     this.name = "AppError";
     this.reason = opts.reason;
+    this.retryAfterMs = opts.retryAfterMs;
   }
 }
 

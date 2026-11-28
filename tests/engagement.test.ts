@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FixtureProvider } from "../src/providers/fixtureProvider.js";
 import { EngagementService } from "../src/services/engagement.js";
 import { RequestContext } from "../src/core/context.js";
@@ -21,6 +21,19 @@ const selection = { sources: ["likes", "subscriptions", "playlists"] as ("likes"
 const call = (service: EngagementService, args = selection) => service.analyze(new RequestContext(), args);
 
 describe("FR-4 engagement analysis", () => {
+  it("invalidates snapshots and pending saves on disconnect, and rejects unknown IDs before provider access", async () => {
+    const p = fixture();
+    const service = new EngagementService(p);
+    const identity = vi.spyOn(p, "currentChannelId");
+    await expect(service.analyze(new RequestContext(), { ...selection, compare_snapshot_id: "00000000-0000-4000-8000-000000000000", snapshot_consent: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(identity).not.toHaveBeenCalled();
+    const saved = await service.analyze(new RequestContext(), { ...selection, save_snapshot: true, snapshot_consent: true });
+    service.forgetAccount();
+    await expect(service.analyze(new RequestContext(), { ...selection, compare_snapshot_id: saved.data.snapshot!.id, snapshot_consent: true })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const read = p.likedVideosList.bind(p);
+    p.likedVideosList = async (params) => { const result = await read(params); service.forgetAccount(); return result; };
+    await expect(service.analyze(new RequestContext(), { ...selection, save_snapshot: true, snapshot_consent: true })).rejects.toMatchObject({ code: "AUTH_REQUIRED" });
+  });
   it("deduplicates combined videos and keeps subscriptions separate with honest duration and category totals", async () => {
     const r = await call(new EngagementService(fixture()));
     expect(r.data.video_count).toBe(6);

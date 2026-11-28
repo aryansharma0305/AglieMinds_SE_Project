@@ -82,8 +82,9 @@ export class GoogleOAuthClient implements OAuthClient {
   async lookupChannel(accessToken: string): Promise<ConnectedChannel | null> {
     let res: Response;
     try {
-      res = await this.fetchImpl(CHANNELS_URL, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-    } catch {
+      res = await this.fetchImpl(CHANNELS_URL, { headers: { authorization: `Bearer ${accessToken}`, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS), cache: "no-store" });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(ErrorCode.PROVIDER_FAILURE, "Could not reach YouTube to identify the connected channel. Retry the connection.", { reason: "network" });
     }
     if (!res.ok) throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube did not return the connected channel. Retry the connection.", { reason: `http_${res.status}` });

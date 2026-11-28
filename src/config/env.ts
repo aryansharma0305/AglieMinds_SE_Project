@@ -12,13 +12,19 @@ const EnvSchema = z.object({
   PYTHON_BIN: z.string().default(process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python"),
   WORKER_SCRIPT: z.string().default("worker/scorer.py"),
   WORKER_TIMEOUT_MS: z.coerce.number().int().min(500).max(60_000).default(10_000),
-  /** Search pages per call; FR-1.2 caps this at 4. Each live page costs 100 quota units. */
+  /** Search pages per call; FR-1.2 caps this at 4. Each page uses one separate search call. */
   SEARCH_PAGES_PER_CALL: z.coerce.number().int().min(1).max(4).default(2),
   /** "stdio" (default): launched by an MCP client. "http": Streamable HTTP server on MCP_HTTP_HOST:MCP_HTTP_PORT at /mcp. */
   MCP_TRANSPORT: z.enum(["stdio", "http"]).default("stdio"),
   MCP_HTTP_HOST: z.string().default("127.0.0.1"),
   MCP_HTTP_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  YOUTUBE_PROJECT_ID: optionalText(z.string().trim().regex(/^[A-Za-z0-9._:-]{1,128}$/)),
+  REDIS_URL: z.string().default("redis://127.0.0.1:6389"),
+  MONGODB_URI: z.string().default("mongodb://127.0.0.1:27029"),
+  MONGODB_DATABASE: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).default("youtube_intelligence"),
+  QUOTA_GENERAL_LIMIT: z.coerce.number().int().min(1).max(10000).default(8000),
+  QUOTA_SEARCH_LIMIT: z.coerce.number().int().min(1).max(100).default(80),
   /** FR-6: Google OAuth "Desktop app" client. Not needed with fixtures. */
   GOOGLE_CLIENT_ID: optionalText(z.string().trim().min(1)),
   GOOGLE_CLIENT_SECRET: optionalText(z.string().trim().min(1)),
