@@ -8,11 +8,13 @@ I (Aryan) have already made FR-1 (similar videos) on branch `feature/mcp-similar
 
 **Who is doing what** (we decided like this, can change if someone is overloaded):
 
-|       | FRs                           | Skills                          | Other                                |
-| ----- | ----------------------------- | ------------------------------- | ------------------------------------ |
-| Aryan | FR-1, FR-2, FR-7, FR-9, FR-10 | local-check, brain-query        | python worker, AGENTS.md, CI setup   |
-| Jos   | FR-3, FR-4, FR-6, FR-11       | brain-ingest                    | OAuth, mongo, secret scan in CI      |
-| Karan | FR-5, FR-8                    | video-to-playlist, brain-refine | quota + redis, docker, approval page |
+|       | FRs                      |
+| ----- | ------------------------ |
+| Aryan | FR-1, FR-5, FR- 6, FR-11 |
+| Jos   | FR-3, FR-4, FR-7, FR-8   |
+| Karan | FR-2, FR-9, FR-10        |
+
+
 
 Karan has less FRs because FR-5 and FR-8 are the toughest ones honestly.
 
