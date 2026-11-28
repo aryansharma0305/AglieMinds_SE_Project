@@ -1,0 +1,7 @@
+# Agile Minds - Second Brain
+
+Our notes for the YouTube Video Intelligence MCP Server (Aryan, Jos, Karan). Start from [[stage-0-discussion]] (our first discussion) and then [[stage-1-plan]].
+
+Our own notes: [[aryan-sharma]] · [[jos-samuel]] · [[karan-mansuria]]
+
+Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].
