@@ -106,6 +106,32 @@ class ComparisonTests(unittest.TestCase):
         self.assertTrue(0 < result["score"] < 1)
 
 
+class TopicGraphTests(unittest.TestCase):
+    def graph(self, a, b, docs):
+        result = scorer.handle(__import__("json").dumps({"id": "graph", "op": "topic_graph", "params": {"topic_a": a, "topic_b": b, "docs": docs}}))
+        self.assertTrue(result["ok"], result)
+        return result["result"]["edges"]
+
+    def test_one_joint_corpus_produces_positive_supported_links(self):
+        edges = self.graph("python", "astronomy", [{"id": "v1", "text": "python algebra"}, {"id": "v2", "text": "algebra astronomy"}])
+        pairs = {(e["from"], e["to"]): e for e in edges}
+        self.assertEqual(pairs[("topic:a", "v1")]["terms"], ["python"])
+        self.assertEqual(pairs[("v1", "v2")]["terms"], ["algebra"])
+        self.assertEqual(pairs[("topic:b", "v2")]["terms"], ["astronomy"])
+        self.assertTrue(all(0 < e["score"] <= 1 and e["terms"] for e in edges))
+        self.assertNotIn(("topic:a", "v2"), pairs)
+        self.assertNotIn(("topic:a", "topic:b"), pairs)
+
+    def test_empty_vectors_and_direct_endpoint_overlap_do_not_invent_a_video(self):
+        self.assertEqual(self.graph("the video", "astronomy", [{"id": "v", "text": ""}]), [])
+        self.assertEqual(self.graph("python algebra", "python astronomy", []), [])
+
+    def test_graph_is_repeatable_independent_of_document_order(self):
+        docs = [{"id": "b", "text": "python matrices"}, {"id": "a", "text": "matrices astronomy"}]
+        first = self.graph("python", "astronomy", docs)
+        self.assertEqual(first, self.graph("python", "astronomy", list(reversed(docs))))
+
+
 class ProtocolTests(unittest.TestCase):
     def test_unknown_op(self):
         self.assertFalse(scorer.handle('{"id":"1","op":"nope"}')["ok"])

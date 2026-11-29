@@ -1,0 +1,56 @@
+import { afterAll, beforeAll, expect, it } from "vitest";
+import { createServer } from "node:net";
+import type { Server } from "node:http";
+import { resolve } from "node:path";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { startHttpServer } from "../src/mcp/http.js";
+import { buildServer } from "../src/mcp/server.js";
+import { loadEnv } from "../src/config/env.js";
+import { FixtureProvider } from "../src/providers/fixtureProvider.js";
+import { FixturePlaylistWriter } from "../src/providers/playlistWriter.js";
+import { CatalogService } from "../src/services/catalog.js";
+import { TopicPathService } from "../src/services/topicPath.js";
+import { PlaylistService } from "../src/services/playlists.js";
+import { LocalWebServer } from "../src/web/localServer.js";
+import { noBrowser } from "../src/auth/browser.js";
+import { DiscoveryService } from "../src/services/discovery.js";
+import { PythonScoringClient } from "../src/worker/scoringClient.js";
+
+const worker = new PythonScoringClient(resolve(loadEnv().PYTHON_BIN), resolve("worker/scorer.py"), 10000);
+const provider = new FixtureProvider({ videos: [{ id: "vid00000001", snippet: { title: "alpha omega", description: "", liveBroadcastContent: "none", defaultLanguage: "en" }, status: { privacyStatus: "public" }, contentDetails: { duration: "PT1M" } }] });
+const web = new LocalWebServer("127.0.0.1", 0);
+const writer = new FixturePlaylistWriter();
+const playlists = new PlaylistService({ publicData: provider, scorer: worker, access: { requireAccount: async () => ({ channelId: "UCowner", mode: "curate" }) }, writer, quota: { reserve: async () => {} }, web, openBrowser: noBrowser, searchPages: 2 });
+web.attachApprovals(playlists);
+const client = new Client({ name: "fr10-http-test", version: "1" });
+let http: Server | undefined;
+const body = (r: unknown) => JSON.parse(((r as CallToolResult).content[0] as { text: string }).text);
+beforeAll(async () => {
+  await worker.start(); const allocator = createServer();
+  await new Promise<void>((ok, fail) => { allocator.once("error", fail); allocator.listen(0, "127.0.0.1", ok); });
+  const port = (allocator.address() as { port: number }).port;
+  await new Promise<void>((ok, fail) => allocator.close(e => e ? fail(e) : ok()));
+  http = await startHttpServer(() => buildServer(new DiscoveryService(new CatalogService(provider), worker, 2), undefined, undefined, undefined, { playlists, topicPaths: new TopicPathService(provider, worker, 2) }), "127.0.0.1", port);
+  await client.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
+}, 15000);
+afterAll(async () => { await client.close(); if (http) await new Promise<void>((ok, fail) => http!.close(e => e ? fail(e) : ok())); await web.close(); worker.stop(); });
+
+it("calls connect_topics through real HTTP and shows escaped path constraints and evidence on local approval", async () => {
+  expect((await client.listTools()).tools.some(t => t.name === "connect_topics")).toBe(true);
+  const r = await client.callTool({ name: "connect_topics", arguments: { topic_a: "<script>alpha</script>", topic_b: "omega" } });
+  expect(r.isError).not.toBe(true);
+  const result = body(r);
+  expect(result.data.total_duration_seconds).toBe(60);
+  const preview = body(await client.callTool({ name: "propose_playlist", arguments: { topic: "alpha omega", topic_path: result.data.saving.topic_path, total_duration_seconds: 120, max_video_duration_seconds: 60, language: "en", title: "Custom", description: "Custom description" } })).data.proposal;
+  expect(preview.topic_path_links).toHaveLength(2);
+  const confirmation = body(await client.callTool({ name: "request_playlist_confirmation", arguments: { proposal_id: preview.proposal_id, revision: 1 } }));
+  const html = await (await fetch(confirmation.data.approval_page_url)).text();
+  expect(html).toContain("Suggested topic path");
+  expect(html).toContain("&lt;script&gt;alpha&lt;/script&gt;");
+  expect(html).not.toContain("<script>alpha</script>");
+  expect(html).toContain("metadata");
+  expect(html).toContain("alpha");
+  expect(writer.writes).toBe(0);
+});

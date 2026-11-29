@@ -161,9 +161,47 @@ def op_compare(params: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def op_topic_graph(params: dict[str, Any]) -> dict[str, Any]:
+    """Positive undirected TF-IDF edges in one corpus; endpoint-only edges are forbidden."""
+    docs = sorted(params.get("docs") or [], key=lambda doc: doc["id"])
+    if len(docs) > 100:
+        raise ValueError("too_many_topic_candidates")
+    ids = ["topic:a", "topic:b"] + [doc["id"] for doc in docs]
+    if len(set(ids)) != len(ids):
+        raise ValueError("duplicate_graph_node")
+    texts = [params.get("topic_a") or "", params.get("topic_b") or ""] + [doc.get("text") or "" for doc in docs]
+    vec = TfidfVectorizer(preprocessor=preprocess, stop_words=sorted(STOP_WORDS),
+                          token_pattern=r"(?u)\b[a-z][a-z0-9]+\b", sublinear_tf=True, norm="l2")
+    try:
+        matrix = vec.fit_transform(texts)
+    except ValueError:
+        return {"edges": []}
+    vocab = vec.get_feature_names_out()
+    similarities = cosine_similarity(matrix)
+    vectors = [matrix.getrow(index) for index in range(len(ids))]
+    edges = []
+    for left in range(len(ids)):
+        for right in range(max(left + 1, 2), len(ids)):
+            score = round(float(np.clip(similarities[left, right], 0, 1)), SCORE_DIGITS)
+            if score <= 0:
+                continue
+            # Intersect sparse supports, not every term in the entire corpus for every pair.
+            # intersect1d returns lexical vocabulary-index order, keeping equal-weight ties stable.
+            shared, left_indices, right_indices = np.intersect1d(
+                vectors[left].indices, vectors[right].indices, assume_unique=True, return_indices=True)
+            contributions = vectors[left].data[left_indices] * vectors[right].data[right_indices]
+            order = np.argsort(-contributions, kind="stable")[:5]
+            terms = [str(vocab[shared[index]]) for index in order if contributions[index] > 0]
+            if terms:
+                edges.append({"from": ids[left], "to": ids[right], "score": score, "terms": terms})
+    return {"edges": edges}
+
+
 VERSION["comparison_scoring"] = "two-source-tfidf-cosine-1.0"
 
-OPS = {"compare": op_compare, "rank": op_rank, "rank_profile": op_rank_profile, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
+VERSION["topic_graph"] = "joint-topic-tfidf-cosine-1.0"
+
+OPS = {"topic_graph": op_topic_graph, "compare": op_compare, "rank": op_rank, "rank_profile": op_rank_profile, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
 
 
 def handle(line: str) -> dict[str, Any]:

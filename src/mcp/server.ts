@@ -14,6 +14,8 @@ import type { AuthService } from "../auth/authService.js";
 import type { PlaylistService } from "../services/playlists.js";
 import { registerAccountTools, registerPlaylistTools } from "./tools/accountAndPlaylists.js";
 import type { ComparisonService } from "../services/comparison.js";
+import type { TopicPathService } from "../services/topicPath.js";
+import { registerTopicPathTool } from "./tools/topicPath.js";
 import { registerComparisonTool } from "./tools/comparison.js";
 import { registerResourcesAndPrompts } from "./resources.js";
 
@@ -70,6 +72,7 @@ export const AnalyzeEngagementInput = z.strictObject({
   .refine((args) => !(args.save_snapshot || args.compare_snapshot_id) || args.snapshot_consent, { message: "Saving or comparing snapshots requires explicit snapshot_consent." });
 
 export interface AccountFeatures {
+  topicPaths?: TopicPathService;
   comparison?: ComparisonService;
   auth?: AuthService;
   playlists?: PlaylistService;
@@ -187,6 +190,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
     },
   );
 
+  if (account.topicPaths) registerTopicPathTool(server, account.topicPaths);
   if (account.comparison) registerComparisonTool(server, account.comparison);
   if (account.auth) registerAccountTools(server, account.auth);
   if (account.playlists) registerPlaylistTools(server, account.playlists);

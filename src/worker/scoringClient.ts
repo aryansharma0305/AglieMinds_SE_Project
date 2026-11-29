@@ -9,6 +9,7 @@ export interface ScoringVersion {
   scoring: string;
   profile_scoring?: string;
   comparison_scoring?: string;
+  topic_graph?: string;
   sklearn: string;
 }
 
@@ -48,6 +49,13 @@ export interface ComparisonScorer {
   compare(text_a: string, text_b: string): Promise<ComparisonScore>;
 }
 
+export interface TopicLink { from: string; to: string; score: number; terms: string[] }
+export interface TopicGraph { edges: TopicLink[] }
+export interface TopicGraphScorer {
+  readonly version: ScoringVersion | null;
+  topicGraph(topic_a: string, topic_b: string, docs: { id: string; text: string }[]): Promise<TopicGraph>;
+}
+
 interface Pending {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
@@ -55,7 +63,7 @@ interface Pending {
 }
 
 /** Private Python child process speaking JSON lines over stdio (Section 2.1, DC-02). */
-export class PythonScoringClient implements ProfileScorer, ComparisonScorer {
+export class PythonScoringClient implements ProfileScorer, ComparisonScorer, TopicGraphScorer {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private pending = new Map<string, Pending>();
   private readyPromise: Promise<void> | null = null;
@@ -151,6 +159,10 @@ export class PythonScoringClient implements ProfileScorer, ComparisonScorer {
   }
   compare(text_a: string, text_b: string): Promise<ComparisonScore> {
     return this.send<ComparisonScore>("compare", { text_a, text_b });
+  }
+
+  topicGraph(topic_a: string, topic_b: string, docs: { id: string; text: string }[]): Promise<TopicGraph> {
+    return this.send<TopicGraph>("topic_graph", { topic_a, topic_b, docs });
   }
 
   stop() {
