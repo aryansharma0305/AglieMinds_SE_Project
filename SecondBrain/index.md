@@ -32,4 +32,8 @@ Stage 10: [[stage-10-plan]] - Karan Mansuria's thought process for FR-10 topic c
 
 FR-10 checks and results: [[fr10-review]].
 
+Stage 11: [[stage-11-plan]] - Aryan's plan for FR-11 quiz from user given transcripts or notes.
+
+FR-11 checks and results: [[fr11-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

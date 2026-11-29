@@ -1,0 +1,9 @@
+# Stage 11 - FR-11 review
+
+Made the quiz from [[stage-11-plan]]. Three tools - `prepare_quiz`, `validate_quiz` and `delete_quiz`. Server never fetches captions and never calls any LLM, the AI client writes questions and we only check them against the text user gave. I did not reuse Karan's FR-9 code directly in the end because its reading function is private, so I wrote a small playlist reader with the same 100 entry limit.
+
+prepare binds each text to a video of the source, if the video is not in source or is private it fails with field errors. We store a sha256 hash and give evidence ids like ev1, ev2. If text has less sentences than the questions asked, it says add more material or ask fewer questions. validate checks count, duplicate questions, 4 different choices, answer index 0-3, explanation, evidence id and the excerpt must be found exactly in the text (only extra spaces/newlines are ignored). Also answer should not be in same position every time. Wrong draft gives errors per field, like `questions[3].choices[1]` duplicate. Valid one gives questions and answer key seperately and says checks dont prove the facts are correct.
+
+Material stays 30 min in memory. Owner is the connected channel, or the MCP session if no one is logged in. On disconnect, channel quizzes get deleted. Added a small `details` field in AppError so field errors come back in the result, this touches shared core code so Jos pls check.
+
+Checks - 25 new tests (20 service + 5 MCP), all 360 TypeScript tests, python tests, typecheck, build and smoke passed. I also broke the excerpt check on purpose once to see if tests catch it, and they did. Made the TQ-9 fixture with 10 questions on python basics, but it still needs a human (one of us) to review answers before submission, I marked it pending in the file.

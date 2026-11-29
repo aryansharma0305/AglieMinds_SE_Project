@@ -22,7 +22,7 @@ export function errorResult(ctx: RequestContext, err: unknown): CallToolResult {
     schema_version: "1.0", request_id: ctx.requestId, status: "error", retrieved_at: new Date().toISOString(),
     data: null, warnings: ctx.warnings, coverage: { ...e.coverage, complete: false },
     ...usage(ctx),
-    error: { code: e.code, message: e.message, retryable, ...(e.retryAfterMs === undefined ? {} : { retry_after_ms: e.retryAfterMs }) },
+    error: { code: e.code, message: e.message, retryable, ...(e.retryAfterMs === undefined ? {} : { retry_after_ms: e.retryAfterMs }), ...(e.details === undefined ? {} : { details: e.details }) },
   };
   return { isError: true, content: [{ type: "text", text: JSON.stringify(body, null, 2) }] };
 }

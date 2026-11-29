@@ -6,6 +6,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 const videoRef = process.argv[2] ?? "vid008AAAAA";
 const transport = new StdioClientTransport({
@@ -126,6 +127,18 @@ try {
 
   assert.equal((await tool("disconnect_account")).body.data.remote_revocation, "revoked");
   console.log("disconnect_account: revoked and local data deleted [pass]");
+
+  // FR-11: quiz from user-supplied text, checked by the server (TQ-9 fixture).
+  const quizFixture = JSON.parse(readFileSync("fixtures/quiz/python-basics.json", "utf8"));
+  const prepared = (await tool("prepare_quiz", { source: quizFixture.source, materials: quizFixture.materials, question_count: 10 })).body.data;
+  const validated = await tool("validate_quiz", { material_id: prepared.material_id, questions: quizFixture.questions });
+  assert.equal(validated.isError, false);
+  assert.equal(validated.body.data.answer_key.length, 10);
+  const broken = structuredClone(quizFixture.questions);
+  broken[0].answer_index = 9;
+  assert.equal((await tool("validate_quiz", { material_id: prepared.material_id, questions: broken })).body.error.code, "QUIZ_INVALID");
+  assert.equal((await tool("delete_quiz", { material_id: prepared.material_id })).body.data.deleted, true);
+  console.log("prepare_quiz / validate_quiz / delete_quiz: 10-question fixture valid, bad draft rejected [pass]");
 } finally {
   await client.close();
 }

@@ -1,0 +1,95 @@
+{
+  "_note": "TQ-9 fixed 10-question client fixture. Synthetic transcript/notes written for testing; not taken from any real video. Every excerpt is quoted exactly from the material text.",
+  "review": {
+    "status": "pending human review",
+    "reviewed_by": null,
+    "checklist": "Before Stage 3 submission a team member must confirm each answer and explanation is supported by the material and that there are zero unsupported claims, then fill reviewed_by and date."
+  },
+  "client": { "drafted_by": "fixture (hand-written)", "model": null },
+  "source": { "kind": "playlist", "ref": "PLfixturepublic" },
+  "question_count": 10,
+  "materials": [
+    {
+      "video_id": "vid001AAAAA",
+      "source_type": "transcript",
+      "text": "In Python, a variable is created the first time you assign a value to it. You do not declare a type before using a variable.\nThe type() function tells you the type of a value. Whole numbers such as 42 have the type int. Numbers with a decimal point such as 3.5 have the type float. Text inside quotes is a string, and its type is str. The values True and False have the type bool.\nThe int() function converts the string \"7\" into the number 7. Variable names are case sensitive, so age and Age are two different variables."
+    },
+    {
+      "video_id": "vid002AAAAA",
+      "source_type": "notes",
+      "text": "A function is defined with the def keyword followed by its name and parentheses. The body of a function must be indented. A function sends a value back to the caller with the return statement. If a function has no return statement, it returns None. Parameters can have default values, for example def greet(name=\"friend\"). Calling a function runs the code in its body."
+    }
+  ],
+  "questions": [
+    {
+      "question": "When is a variable created in Python?",
+      "choices": ["When you declare its type", "The first time you assign a value to it", "When you call the var() function", "Only inside a function"],
+      "answer_index": 1,
+      "explanation": "The transcript says a variable is created the first time a value is assigned to it.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "a variable is created the first time you assign a value to it" }]
+    },
+    {
+      "question": "Which function tells you the type of a value?",
+      "choices": ["len()", "int()", "type()", "print()"],
+      "answer_index": 2,
+      "explanation": "The transcript names type() as the function that reports a value's type.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "The type() function tells you the type of a value." }]
+    },
+    {
+      "question": "What is the type of the number 3.5?",
+      "choices": ["float", "int", "str", "bool"],
+      "answer_index": 0,
+      "explanation": "Numbers with a decimal point, such as 3.5, are floats.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "Numbers with a decimal point such as 3.5 have the type float." }]
+    },
+    {
+      "question": "What type do the values True and False have?",
+      "choices": ["str", "int", "float", "bool"],
+      "answer_index": 3,
+      "explanation": "The transcript states that True and False have the type bool.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "The values True and False have the type bool." }]
+    },
+    {
+      "question": "What does int() do with the string \"7\"?",
+      "choices": ["Leaves it as the string \"7\"", "Raises an error", "Converts it into the number 7", "Converts it into the float 7.0"],
+      "answer_index": 2,
+      "explanation": "The transcript says int() converts the string \"7\" into the number 7.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "The int() function converts the string \"7\" into the number 7." }]
+    },
+    {
+      "question": "Are the names age and Age the same variable?",
+      "choices": ["Yes, names ignore capital letters", "No, variable names are case sensitive", "Only inside functions", "Only when both hold numbers"],
+      "answer_index": 1,
+      "explanation": "Variable names are case sensitive, so age and Age are different variables.",
+      "sources": [{ "evidence_id": "ev1", "excerpt": "Variable names are case sensitive, so age and Age are two different variables." }]
+    },
+    {
+      "question": "Which keyword is used to define a function?",
+      "choices": ["def", "func", "define", "function"],
+      "answer_index": 0,
+      "explanation": "The notes say a function is defined with the def keyword.",
+      "sources": [{ "evidence_id": "ev2", "excerpt": "A function is defined with the def keyword" }]
+    },
+    {
+      "question": "What does a function return if it has no return statement?",
+      "choices": ["0", "An empty string", "False", "None"],
+      "answer_index": 3,
+      "explanation": "Without a return statement a function returns None.",
+      "sources": [{ "evidence_id": "ev2", "excerpt": "If a function has no return statement, it returns None." }]
+    },
+    {
+      "question": "How does a function send a value back to its caller?",
+      "choices": ["With the print() function", "With the return statement", "By changing a global variable", "By indenting the value"],
+      "answer_index": 1,
+      "explanation": "The notes say a function sends a value back with the return statement.",
+      "sources": [{ "evidence_id": "ev2", "excerpt": "A function sends a value back to the caller with the return statement." }]
+    },
+    {
+      "question": "What must be true about the body of a function?",
+      "choices": ["It must be indented", "It must fit on one line", "It must start with return", "It must be inside quotes"],
+      "answer_index": 0,
+      "explanation": "The notes state that the body of a function must be indented.",
+      "sources": [{ "evidence_id": "ev2", "excerpt": "The body of a function must be indented." }]
+    }
+  ]
+}

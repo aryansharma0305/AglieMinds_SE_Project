@@ -21,11 +21,11 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 to FR-10)
+## Current Status (FR-1 to FR-11)
 
 This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations**, **FR-4 Engagement Analysis**,
 **FR-5 Constraint-Based Playlist Creation**, **FR-6 Account Authorisation and Disconnection**,
-**FR-7 MCP Tool Contracts**, **FR-8 Quota Management** and **FR-9 Learning Source Comparison** and **FR-10 Topic Connections**. FR-11 remains planned.
+**FR-7 MCP Tool Contracts**, **FR-8 Quota Management**, **FR-9 Learning Source Comparison**, **FR-10 Topic Connections** and **FR-11 Quizzes**.
 
 | Tool | Inputs | Purpose |
 |------|--------|---------|
@@ -45,6 +45,9 @@ This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3
 | `create_playlist` | `proposal_id`, `revision`, `idempotency_key` | Creates exactly the approved playlist, then verifies it |
 | `propose_playlist_resume` / `resume_playlist` | `operation_id` (+ `proposal_id`, `revision`, `resume_key`) | Preview and add only the missing approved items of a partial playlist |
 | `get_operation_status` | `operation_id` | Progress and recovery state of a creation |
+| `prepare_quiz` | `source` (`kind` video/playlist, `ref`), `materials` (`video_id`, `source_type` transcript/notes, `text`), `question_count` (1-20) | Binds user-supplied text to the source's videos; returns `material_id` and evidence IDs |
+| `validate_quiz` | `material_id`, `questions` | Checks a drafted quiz; returns field-level errors, or the questions and a separate answer key |
+| `delete_quiz` | `material_id` | Deletes the bound text and results |
 
 How it works: the seed video is resolved (`videos.list`), search terms are extracted from its metadata, up to
 100 unique candidates are gathered from at most 4 search pages (`search.list`), and a private Python worker ranks
@@ -434,6 +437,31 @@ and a real user decision are still required before `create_playlist`; no path re
 Fresh eligibility, duration and link evidence checks run before creation/recovery. Changed evidence or
 playlist membership/order requires a new preview and approval. Recovery cannot quietly remove a bridge,
 and success requires verifying the exact full ordered playlist with no extra items.
+
+### Quizzes from your own transcripts or notes (FR-11)
+
+The quiz is grounded only in text the user supplies. The server fetches no captions (official caption downloads
+need edit permission), scrapes nothing and calls no language model; video titles and descriptions are never used
+as lesson content. The AI client drafts the questions and the server checks them.
+
+1. `prepare_quiz` resolves one video, or the first **100** entries of a playlist, and binds each supplied text to a
+   video in that source. Text for a video outside the source, or for a private/unavailable entry, is rejected with
+   field-level errors. It records the source type, a SHA-256 hash of each text and an evidence ID (`ev1`, `ev2`,
+   ...), and reports included, omitted and unavailable videos and the 100-entry cap. If the text has fewer distinct
+   statements than `question_count`, it asks for more material or fewer questions.
+2. The client drafts `question_count` questions: each with exactly 4 distinct choices, one `answer_index` (0-3), an
+   explanation, and at least one `{evidence_id, excerpt}` source quoting the supplied text word for word.
+3. `validate_quiz` checks ownership, expiry, count, duplicate questions, choices, answer index, evidence IDs, that
+   the correct answer position varies, and that each excerpt appears exactly in the bound text (line breaks and
+   repeated spaces are ignored). Invalid drafts return `QUIZ_INVALID` with `error.details.errors` listing
+   `{path, code, message}` per field. A valid quiz returns `questions` and a separate `answer_key`, and states that
+   format and source checks do not prove factual accuracy.
+
+Material is kept in memory for **30 minutes**. It belongs to the connected channel, or, when no account is
+connected, to the MCP session that prepared it (over HTTP, the local server process). Disconnecting deletes
+channel-owned quizzes. Quizzes never change YouTube data and need no playlist approval. Supplied text is untrusted
+data and is never logged. `fixtures/quiz/python-basics.json` is the TQ-9 10-question fixture; its human review is
+still pending.
 
 ## Running Locally
 

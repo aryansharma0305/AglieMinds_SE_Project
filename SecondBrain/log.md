@@ -18,3 +18,5 @@
 
 | 2026-11-29 | Karan Mansuria (AI-assisted) | Wrote my FR-10 thought process before implementation | [[stage-10-plan]]: bounded topic search, graph paths, evidence and FR-5 saving rules |
 | 2026-11-29 | Karan Mansuria (AI-assisted) | Implemented FR-10 topic paths and exact-path FR-5 saving | [[fr10-review]]: 335 TypeScript tests, 18 Python tests, typecheck, build, HTTP and stdio smoke passed; live API and nine container tests not run |
+| 2026-11-29 | Aryan | Wrote my FR-11 quiz plan | [[stage-11-plan]] |
+| 2026-11-29 | Aryan (AI-assisted) | Added FR-11 quiz from [[stage-11-plan]] | [[fr11-review]]: 360 TypeScript tests, Python tests, typecheck, build and offline smoke passed; TQ-9 fixture human review pending |
