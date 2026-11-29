@@ -9,6 +9,7 @@ import { FixtureProvider } from "./providers/fixtureProvider.js";
 import type { ChannelProvider, ComparisonProvider } from "./providers/types.js";
 import { YouTubeApiProvider } from "./providers/youtubeApi.js";
 import { YouTubeAccountProvider } from "./providers/accountProvider.js";
+import { TopicPathService } from "./services/topicPath.js";
 import { ComparisonService } from "./services/comparison.js";
 import { CatalogService } from "./services/catalog.js";
 import { DiscoveryService } from "./services/discovery.js";
@@ -73,7 +74,8 @@ async function main() {
   auth.onDisconnect(() => quota.invalidateAccountCache());
   auth.onDisconnect(() => engagement.forgetAccount());
   const comparison = new ComparisonService(provider, scorer);
-  const features = { auth, playlists, quota, comparison };
+  const topicPaths = new TopicPathService(provider, scorer, env.SEARCH_PAGES_PER_CALL, env.PLAYLIST_REGION);
+  const features = { auth, playlists, quota, comparison, topicPaths };
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {

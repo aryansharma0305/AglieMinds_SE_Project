@@ -164,6 +164,9 @@ ${curate ? "<p>This Google permission is broad: it allows managing your YouTube 
 <tr><th scope="row">Limits</th><td>Each video at most ${fmt(c.max_video_duration_seconds)}; language "${esc(c.language)}"; topic "${esc(c.topic)}"</td></tr>
 <tr><th scope="row">Shortfall</th><td>${fmt(Math.max(0, v.shortfall_seconds ?? 0))} below the total limit</td></tr>
 </tbody></table>
+${c.topic_path ? `<h2>Suggested topic path</h2><p>From <strong>${esc(c.topic_path.topic_a)}</strong> to <strong>${esc(c.topic_path.topic_b)}</strong>. This order and its explanations are suggestions based on metadata, not verified prerequisites, lesson coverage or teaching quality.</p>
+<p>Full approved order: ${c.topic_path.video_ids.map(esc).join(" &rarr; ")}. ${p.kind === "resume" ? "Only the missing approved videos are listed below." : "Every step will be saved in this exact order."}</p>
+<ul>${(p.topic_path_links ?? []).map(link => `<li>${esc(link.from)} &rarr; ${esc(link.to)}: score ${esc(String(link.score))}; matched terms: ${link.terms.map(esc).join(", ")}</li>`).join("")}</ul>` : ""}
 <h2>Videos in order</h2>
 <table><thead><tr><th scope="col">#</th><th scope="col">Video</th><th scope="col">Length</th></tr></thead><tbody>${rows}</tbody></table>
 ${v.csrf ? `<p>Expires at ${esc(new Date(p.expires_at).toLocaleTimeString())}. Opening or closing this page does not approve anything.</p>

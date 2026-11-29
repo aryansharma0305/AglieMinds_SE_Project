@@ -28,4 +28,8 @@ Stage 9: [[stage-9-plan]] - Karan Mansuria's thought process and plan for FR-9 v
 
 FR-9 checks and results: [[fr9-review]].
 
+Stage 10: [[stage-10-plan]] - Karan Mansuria's thought process for FR-10 topic connections and learning paths.
+
+FR-10 checks and results: [[fr10-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

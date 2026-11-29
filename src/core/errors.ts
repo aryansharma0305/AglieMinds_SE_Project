@@ -1,4 +1,5 @@
 export const ErrorCode = {
+  NO_TOPIC_PATH: "NO_TOPIC_PATH",
   INVALID_INPUT: "INVALID_INPUT",
   AUTH_REQUIRED: "AUTH_REQUIRED",
   PLAYLIST_UNAVAILABLE: "PLAYLIST_UNAVAILABLE",
@@ -31,12 +32,14 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 export class AppError extends Error {
   /** Underlying reason (e.g. a YouTube error reason) for logs only; never shown to the client. */
   readonly reason?: string;
+  readonly coverage?: Record<string, unknown>;
   readonly retryAfterMs?: number;
 
-  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string; retryAfterMs?: number } = {}) {
+  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string; retryAfterMs?: number; coverage?: Record<string, unknown> } = {}) {
     super(message);
     this.name = "AppError";
     this.reason = opts.reason;
+    this.coverage = opts.coverage;
     this.retryAfterMs = opts.retryAfterMs;
   }
 }

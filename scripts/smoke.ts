@@ -73,6 +73,17 @@ try {
   assert(compared.body.data.topic_comparison.score > 0);
   console.log("compare_learning_sources: mixed public sources, duplicates and missing entry [pass]");
 
+  // FR-10 is public/read-only: inspect supported links before account login.
+  assert(tools.some(t => t.name === "connect_topics"));
+  const pathReply = await tool("connect_topics", { topic_a: "python", topic_b: "functions", language: "en", max_steps: 5 });
+  assert.equal(pathReply.isError, false);
+  const learningPath = pathReply.body.data;
+  assert(learningPath.steps.length >= 1 && learningPath.steps.length <= 5);
+  assert.equal(learningPath.links.length, learningPath.steps.length + 1);
+  assert(learningPath.links.every((link: { score: number; matched_terms: string[] }) => link.score > 0 && link.matched_terms.length > 0));
+  assert.equal((await tool("connect_topics", { topic_a: "python", topic_b: "unconnectedfixturetopic" })).body.error.code, "NO_TOPIC_PATH");
+  console.log("connect_topics: public path with every endpoint/neighbour link supported [pass]");
+
   const start = (await tool("start_authorisation", { access_mode: "curate" })).body.data;
   const consentHtml = await (await fetch(start.consent_url)).text();
   const googleLink = /class="button primary" href="([^"]+)"/.exec(consentHtml)![1]!.replace(/&amp;/g, "&");
@@ -94,6 +105,25 @@ try {
   assert.equal(created.state, "completed");
   assert.equal(created.added_count, proposal.items.length);
   console.log(`create_playlist: ${created.added_count} approved videos added and verified [pass]`);
+  // Save exactly the suggested path through the same constrained preview and user approval flow.
+  const pathPreview = (await tool("propose_playlist", { topic: "python functions", topic_path: learningPath.saving.topic_path,
+    total_duration_seconds: 7200, max_video_duration_seconds: 3600, language: "en", max_items: 10 })).body.data.proposal;
+  assert.deepEqual(pathPreview.items.map((item: { video_id: string }) => item.video_id), learningPath.saving.topic_path.video_ids);
+  const pathIds = { proposal_id: pathPreview.proposal_id, revision: 1 };
+  assert.equal((await tool("create_playlist", { ...pathIds, idempotency_key: "smoke-path-unapproved" })).body.error.code, "APPROVAL_REQUIRED");
+  const pathApprovalUrl = (await tool("request_playlist_confirmation", pathIds)).body.data.approval_page_url;
+  const pathApprovalPage = await fetch(pathApprovalUrl);
+  const pathApprovalHtml = await pathApprovalPage.text();
+  assert(pathApprovalHtml.includes("Suggested topic path"));
+  const pathCsrf = /name="csrf" value="([^"]+)"/.exec(pathApprovalHtml)![1]!;
+  assert.equal((await fetch(pathApprovalUrl, { method: "POST", body: `csrf=${pathCsrf}&action=approve`, headers: {
+    "content-type": "application/x-www-form-urlencoded", origin: new URL(pathApprovalUrl).origin,
+    cookie: pathApprovalPage.headers.get("set-cookie")!.split(";")[0]! } })).status, 200);
+  const savedPath = (await tool("create_playlist", { ...pathIds, idempotency_key: "smoke-exact-path" })).body.data.operation;
+  assert.equal(savedPath.state, "completed");
+  assert.equal(savedPath.added_count, learningPath.steps.length);
+  console.log("propose_playlist topic_path: exact order, constraints, approval and creation verified [pass]");
+
   assert.equal((await tool("disconnect_account")).body.data.remote_revocation, "revoked");
   console.log("disconnect_account: revoked and local data deleted [pass]");
 } finally {

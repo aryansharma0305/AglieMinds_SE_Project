@@ -20,7 +20,7 @@ export function errorResult(ctx: RequestContext, err: unknown): CallToolResult {
     (e.code === ErrorCode.PROVIDER_FAILURE && !["quotaExceeded", "dailyLimitExceeded", "keyInvalid", "accessNotConfigured"].includes(e.reason ?? ""));
   const body = {
     schema_version: "1.0", request_id: ctx.requestId, status: "error", retrieved_at: new Date().toISOString(),
-    data: null, warnings: ctx.warnings, coverage: { complete: false },
+    data: null, warnings: ctx.warnings, coverage: { ...e.coverage, complete: false },
     ...usage(ctx),
     error: { code: e.code, message: e.message, retryable, ...(e.retryAfterMs === undefined ? {} : { retry_after_ms: e.retryAfterMs }) },
   };

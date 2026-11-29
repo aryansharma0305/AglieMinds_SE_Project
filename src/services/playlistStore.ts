@@ -1,3 +1,5 @@
+import type { TopicLink } from "../worker/scoringClient.js";
+import type { TopicPathSelection } from "./topicPath.js";
 import type { PlaylistPrivacy } from "../providers/types.js";
 
 export interface ProposalItem {
@@ -11,6 +13,7 @@ export interface ProposalItem {
 }
 
 export interface PlaylistConstraints {
+  topic_path?: TopicPathSelection;
   topic: string;
   total_duration_seconds: number;
   min_total_duration_seconds: number;
@@ -28,6 +31,8 @@ export interface Proposal {
   channel_id: string;
   channel_title: string | null;
   items: ProposalItem[];
+  /** Exact approved metadata link evidence for topic paths, including both endpoints. */
+  topic_path_links?: TopicLink[];
   constraints: PlaylistConstraints;
   title: string;
   description: string;

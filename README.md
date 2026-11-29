@@ -21,11 +21,11 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 to FR-9)
+## Current Status (FR-1 to FR-10)
 
 This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations**, **FR-4 Engagement Analysis**,
 **FR-5 Constraint-Based Playlist Creation**, **FR-6 Account Authorisation and Disconnection**,
-**FR-7 MCP Tool Contracts**, **FR-8 Quota Management** and **FR-9 Learning Source Comparison**. FR-10 onward remain planned.
+**FR-7 MCP Tool Contracts**, **FR-8 Quota Management** and **FR-9 Learning Source Comparison** and **FR-10 Topic Connections**. FR-11 remains planned.
 
 | Tool | Inputs | Purpose |
 |------|--------|---------|
@@ -35,6 +35,7 @@ This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3
 | `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
 | `analyze_engagement` | Required `sources`, optional `playlist_ids`, two `periods`, snapshot options | Distinct channel/category counts, duration statistics, labelled trends and comparisons |
 | `analyse_engagement` | Same sources and snapshot options; optional `period_a`, `period_b` together | SRS spelling of engagement analysis; existing `analyze_engagement` remains compatible |
+| `connect_topics` | `topic_a`, `topic_b`; optional `language`, `max_steps` (1-10, default 5) | Suggest a short metadata-supported video path between topics |
 | `compare_learning_sources` | `source_a`, `source_b`: each has `kind` (`video`/`playlist`) and `ref` (ID or YouTube URL) | Compare public videos/playlists, totals, shared IDs and metadata topics |
 | `get_account_status` | none | Connection, channel, read/curate access and whether playlist creation is possible |
 | `start_authorisation` | `access_mode`: `read` or `curate` | Opens the local consent page, then Google sign-in (PKCE, loopback callback) |
@@ -364,6 +365,75 @@ have no usable vector. This is metadata overlap, not verified lesson coverage or
 The standard response envelope includes request ID, warnings, coverage, quota and cache information.
 Reads use the existing shared quota/cache transport in both stdio and HTTP modes. Metadata is untrusted
 data, never instructions. The tool performs no account reads, approvals or YouTube writes.
+
+### Connect topics with a suggested learning path (FR-10)
+
+`connect_topics` is public and read-only. Supply two different non-empty topics of at most 500 characters,
+optional language and `max_steps` (default 5, range 1–10). Unknown fields are rejected. Case, Unicode
+compatibility form, punctuation and whitespace do not make identical endpoints different.
+
+```json
+{
+  "name": "connect_topics",
+  "arguments": { "topic_a": "python", "topic_b": "functions", "language": "en", "max_steps": 5 }
+}
+```
+
+This example also works with the offline fixtures. Search considers at most **100 unique video IDs and
+four total pages**, shared across both topics, and honours a smaller `SEARCH_PAGES_PER_CALL`. With one
+page, it searches both topics together; otherwise it alternates endpoint queries and their next pages.
+Duplicates and malformed IDs are counted; looping pages stop within the same global budget. Video detail
+lookups use batches of at most 50. Bounded searches cannot establish that no path exists anywhere on YouTube.
+
+Eligible videos must be accessible public videos with confirmed non-live status and known positive whole-second
+durations. Private/unlisted videos, active/upcoming live streams, unknown status and invalid/zero durations
+are excluded. Required language matches a valid declared primary audio-language subtag; default language is
+used only if audio language is absent. Unknown or malformed audio language cannot pass a required language
+filter. Search language is only a hint. Confirmed global region blocks are excluded; `PLAYLIST_REGION` also
+applies local restrictions when set. Other regional uncertainty is reported and FR-5 saving applies its
+stricter current eligibility checks.
+
+The worker fits both endpoints and all eligible title/tags/description documents together using versioned
+TF-IDF cosine similarity. Every reported link has a positive score and matched terms, including the first
+and last topic links. Sparse shared-term calculations keep the 100-video graph bounded. Empty or stop-word-only
+vectors create no invented links; the current preprocessing primarily supports English/ASCII topic terms.
+
+The path uses the fewest videos, then ascending video-ID sequence for ties; IDs never repeat. `steps` lists
+ordered video metadata, `total_duration_seconds` sums their durations, and `links` gives oriented `from`/`to`
+evidence with scores and `matched_terms`. `topic:a` and `topic:b` identify the endpoint topics. Explanations
+and prerequisite order are **suggestions based on metadata**, not verified lesson coverage, full-video review
+or teaching quality. Source metadata is untrusted data, never instructions.
+
+If the inspected sample has no supported path within the step limit, the tool returns `isError=true` and
+`NO_TOPIC_PATH`, with coverage, exclusions and a recovery message. Provider, worker, quota and deadline
+failures retain their distinct errors. Success and error envelopes include request IDs, warnings, quota
+usage and cache age. The tool is available over stdio and Streamable HTTP and makes no account reads/writes.
+
+To save the **exact ordered path**, collect the user's FR-5 constraints and pass the returned `saving.topic_path`
+to `propose_playlist` along with the required topic, total/per-video duration limits and language:
+
+```json
+{
+  "name": "propose_playlist",
+  "arguments": {
+    "topic": "python functions",
+    "topic_path": { "topic_a": "python", "topic_b": "functions", "video_ids": ["vid002AAAAA"] },
+    "total_duration_seconds": 3600,
+    "max_video_duration_seconds": 1800,
+    "language": "en"
+  }
+}
+```
+
+Use the IDs returned by your own path request. `topic_path` and `seed_video_ref` are mutually exclusive.
+Every step must satisfy all FR-5 eligibility, topic, language, total/per-video and item-count limits; the
+whole preview is rejected if it cannot fit. Steps are never dropped, reordered or replaced. The saved
+preview binds endpoints, order, constraints and supporting terms/scores to its approval fingerprint. The
+local approval page displays the endpoints, suggested order and evidence. `request_playlist_confirmation`
+and a real user decision are still required before `create_playlist`; no path result authorises a write.
+Fresh eligibility, duration and link evidence checks run before creation/recovery. Changed evidence or
+playlist membership/order requires a new preview and approval. Recovery cannot quietly remove a bridge,
+and success requires verifying the exact full ordered playlist with no extra items.
 
 ## Running Locally
 

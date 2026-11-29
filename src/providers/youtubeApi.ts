@@ -51,7 +51,7 @@ export class YouTubeApiProvider implements ChannelProvider, ComparisonProvider {
       relevanceLanguage: p.relevanceLanguage,
       safeSearch: "moderate",
     });
-    return { ids: (r.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x)), nextPageToken: r.nextPageToken };
+    return { ids: (r.items ?? []).map((i) => i.id?.videoId).filter((x): x is string => Boolean(x)), inspected: (r.items ?? []).length, nextPageToken: r.nextPageToken };
   }
 
   async channelsList(ref: { id: string } | { forHandle: string }): Promise<RawChannel[]> {
