@@ -47,7 +47,7 @@ function run<A>(tool: string, handler: Handler<A>) {
   return async (args: A): Promise<CallToolResult> => {
     const ctx = new RequestContext();
     try {
-      const out = await handler(ctx, args);
+      const out = await ctx.run(() => handler(ctx, args));
       logger.info("tool ok", { request_id: ctx.requestId, tool, ms: Date.now() - ctx.startedAt });
       return okResult(ctx, out.data, out.coverage);
     } catch (err) {

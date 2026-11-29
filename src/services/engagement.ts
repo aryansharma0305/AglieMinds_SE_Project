@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AppError, ErrorCode } from "../core/errors.js";
 import type { RequestContext } from "../core/context.js";
+import type { AccountAccess } from "../auth/authService.js";
 import type { AccountProvider } from "../providers/types.js";
 import { collectAccountProfile, SOURCE_NAMES, type AccountSelection } from "./accountProfile.js";
 import type { Video } from "./catalog.js";
@@ -47,18 +48,27 @@ interface Snapshot { owner: string; selection: string; at: number; counts: { vid
 /** FR-4 arithmetic uses bounded metadata only; it never measures watch time or infers like dates. */
 export class EngagementService {
   private snapshots = new Map<string, Snapshot>();
-  constructor(private account: AccountProvider, private now: () => number = Date.now) {}
+  private generation = 0;
+  constructor(private account: AccountProvider, private now: () => number = Date.now, private access?: Pick<AccountAccess, "requireAccount">) {}
+  forgetAccount() {
+    this.generation++;
+    for (const snapshot of this.snapshots.values()) clearTimeout(snapshot.timer);
+    this.snapshots.clear();
+  }
 
   async analyze(ctx: RequestContext, args: EngagementInput) {
+    const generation = this.generation;
     if (args.periods && !validPeriods(args.periods)) invalid("Supply two ordered, non-overlapping UTC periods with start < end. End dates are exclusive.");
     if ((args.save_snapshot || args.compare_snapshot_id) && !args.snapshot_consent) invalid("Explicit snapshot_consent is required to save or compare local snapshots.");
     let now = this.now();
     for (const [id, stored] of this.snapshots) if (now - stored.at >= SNAPSHOT_TTL) { clearTimeout(stored.timer); this.snapshots.delete(id); }
-    const owner = args.save_snapshot || args.compare_snapshot_id ? await this.account.currentChannelId() : null;
     const selection = JSON.stringify({ sources: [...args.sources].sort(), playlists: args.sources.includes("playlists") ? args.playlist_ids ? [...args.playlist_ids].sort() : null : null });
     const baseline = args.compare_snapshot_id ? this.snapshots.get(args.compare_snapshot_id) : undefined;
+    if (args.compare_snapshot_id && (!baseline || baseline.selection !== selection)) invalid("Snapshot unavailable for this selection, or expired. Save a new consented snapshot.");
+    const owner = args.save_snapshot || args.compare_snapshot_id ? this.access ? (await this.access.requireAccount("read")).channelId : await this.account.currentChannelId() : null;
     if (args.compare_snapshot_id && (!baseline || baseline.owner !== owner || baseline.selection !== selection)) invalid("Snapshot unavailable for this account and selection, or expired. Save a new consented snapshot.");
     const collected = await collectAccountProfile(this.account, null, args);
+    if ((args.save_snapshot || args.compare_snapshot_id) && generation !== this.generation) throw new AppError(ErrorCode.AUTH_REQUIRED, "The account disconnected during collection. Connect again before using snapshots.");
     const likes = [...collected.records.likes.values()];
     const playlists = [...collected.records.playlists.values()];
     const subscriptions = [...collected.records.subscriptions.values()];

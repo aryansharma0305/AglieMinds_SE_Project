@@ -55,7 +55,7 @@ export class PythonScoringClient implements ProfileScorer {
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = new Promise<void>((resolve, reject) => {
       // -I: isolated mode, ignore user site-packages and env vars.
-      const proc = spawn(this.pythonBin, ["-I", this.script], { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH ?? "" } });
+      const proc = spawn(this.pythonBin, ["-I", this.script], { stdio: ["pipe", "pipe", "pipe"], env: { PATH: process.env.PATH ?? "", OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1" } });
       this.proc = proc;
       const startTimer = setTimeout(() => reject(new Error("scoring worker did not become ready")), 8000);
 

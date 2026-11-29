@@ -21,18 +21,20 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 to FR-6)
+## Current Status (FR-1 to FR-8)
 
 This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations**, **FR-4 Engagement Analysis**,
-**FR-5 Constraint-Based Playlist Creation** and **FR-6 Account Authorisation and Disconnection**.
-The other features listed above are planned and not yet implemented.
+**FR-5 Constraint-Based Playlist Creation**, **FR-6 Account Authorisation and Disconnection**,
+**FR-7 MCP Tool Contracts** and **FR-8 Quota Management**. FR-9 onward remain planned.
 
 | Tool | Inputs | Purpose |
 |------|--------|---------|
+| `get_video` | `video_ref` (ID or URL) | Normalised metadata for one accessible public video |
 | `find_similar_videos` | `video_ref` (ID or URL), optional `limit` (1-25, default 10), optional `language` (e.g. `en`) | Ranked videos with similar title/tag/description metadata, with scores, matched terms and coverage |
 | `find_similar_channels` | `channel_ref` (channel ID, @handle or channel URL), optional `limit` (1-25, default 10) | Ranked channels using channel title/description and a sample of recent uploads, with scores, matched terms and evidence limits |
 | `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
 | `analyze_engagement` | Required `sources`, optional `playlist_ids`, two `periods`, snapshot options | Distinct channel/category counts, duration statistics, labelled trends and comparisons |
+| `analyse_engagement` | Same sources and snapshot options; optional `period_a`, `period_b` together | SRS spelling of engagement analysis; existing `analyze_engagement` remains compatible |
 | `get_account_status` | none | Connection, channel, read/curate access and whether playlist creation is possible |
 | `start_authorisation` | `access_mode`: `read` or `curate` | Opens the local consent page, then Google sign-in (PKCE, loopback callback) |
 | `disconnect_account` | none | Revokes Google access, deletes local credentials and account records, invalidates approvals |
@@ -91,7 +93,7 @@ Malformed references give `INVALID_INPUT`; correct reference syntax with no chan
 `CHANNEL_UNAVAILABLE`. Both are non-retryable and ask for a corrected/different reference.
 Provider/worker failures produce `isError=true` with a safe message, error code and `retryable` flag.
 Check credentials/network for provider failures and the Python environment for worker failures.
-Shared quota reservation and caching (FR-8) are not implemented yet; no quota reservation is claimed.
+All live reads use the shared FR-8 quota and cache layer described below.
 
 Provider reference: [channels.list](https://developers.google.com/youtube/v3/docs/channels/list),
 [playlistItems.list](https://developers.google.com/youtube/v3/docs/playlistItems/list),
@@ -201,10 +203,10 @@ comparison with a reason. Data gaps, fetched/excluded counts and source complete
 
 To save an aggregate snapshot, pass `save_snapshot: true` and `snapshot_consent: true`. Compare it
 on a later call using its returned `compare_snapshot_id` and `snapshot_consent: true`, with the same
-source/playlist selection. Saving/comparing verifies the active channel through authorised
-`channels.list(mine=true)`. Only aggregate video/subscription counts and scope metadata are retained
+source/playlist selection. Saving/comparing requires the locally connected account; unknown snapshot
+IDs are rejected before provider reads. Only aggregate video/subscription counts and scope metadata are retained
 in process memory, for **15 minutes**, with at most 100 snapshots; the oldest is evicted at capacity.
-Restarting the server clears them. No account collections are written to disk. First/current
+Disconnecting or restarting the server clears them. First/current
 observation dates are shown, and incomplete snapshots are not treated as reliable comparisons.
 Count differences are observations, not claims about newly watched, deleted or earlier activity.
 The supplied SRS references DR-03 without defining its retention period; this implementation uses
@@ -226,7 +228,7 @@ needed to create playlists. Denied consent stores nothing.
 - **Tokens:** the refresh token goes to the OS credential store (libsecret `secret-tool` on Linux). If no secure
   store is available, login lasts only until the server stops. Access tokens stay in memory and are never logged
   or returned by tools. An expired access token is refreshed at most once per request; revoked access clears the
-  login and asks for consent again. In OAuth "Testing" mode Google expires refresh tokens after **7 days**.
+  login and asks for consent again. Playlist requests rejected with HTTP 401 ask for reconnection rather than replaying the request. In OAuth "Testing" mode Google expires refresh tokens after **7 days**.
 - **Channel:** a Google account without a YouTube channel can connect, but playlist creation returns
   `CHANNEL_REQUIRED`. Connecting a different account requires `disconnect_account` first.
 - **Disconnect:** revokes with Google when reachable, deletes local credentials, proposals, approvals and
@@ -255,8 +257,58 @@ offline stand-in for Google runs the same flow, so no account is needed.
    playlist and previews only the missing approved items; after a new approval, `resume_playlist` adds them
    without duplicating anything.
 
-Current limits: proposals, approvals and operations are kept in memory (MongoDB is planned), and the quota gate
-is a pass-through until FR-8. Set `PLAYLIST_REGION` (e.g. `IN`) so region-restricted videos can be checked.
+Current limits: proposals, approvals and operations are kept in memory; only quota accounting is durable.
+Set `PLAYLIST_REGION` (e.g. `IN`) so region-restricted videos can be checked.
+
+### Tool contracts and resources (FR-7)
+
+Tools reject unknown fields, malformed references and out-of-range inputs. Topics are limited to 500 characters.
+Descriptions and annotations distinguish reads, previews and writes; only the local user approval page can approve
+a playlist revision. Proposal/operation references are checked locally against the connected account and disappear
+on disconnect. Provider metadata is untrusted data. Logs go to stderr, leaving stdio for MCP messages.
+
+Read-only resources expose `yt://account/status`, `yt://quota/status`, `yt://skills/video-to-playlist`,
+`yt://proposals/{proposal_id}/{revision}` and `yt://operations/{operation_id}`. Private resources enforce ownership
+and exclude credentials and approval secrets. A failed resource read returns a safe error without breaking status.
+The `curate-learning-playlist` prompt collects missing constraints and explains preview/approval; it never writes.
+
+### Shared quota and cache (FR-8)
+
+Live mode requires Redis with healthy AOF persistence and MongoDB with journalled writes. Start the local services:
+
+```bash
+docker compose -f compose.quota.yml up -d --wait
+```
+
+Set `YOUTUBE_PROJECT_ID` to the Google Cloud project ID. Every server sharing that project must share the same
+Redis, MongoDB database and limits. Defaults use loopback ports 6389 and 27029; `.env.example` documents overrides.
+Fixture mode remains offline and uses a memory stand-in. Never use that stand-in for live calls.
+
+Daily defaults reserve **8,000 general units and 80 search calls**, with configurable ceilings of 10,000 and 100.
+The current [YouTube quota table](https://developers.google.com/youtube/data/determine_quota_cost) assigns
+`search.list` to a separate search bucket (one call per page); ordinary lists cost one general unit and playlist/item
+inserts cost 50 general units each. Both buckets are reserved atomically. Failed attempts, retries and pagination
+consume budget; unused reservations are released. A shared rolling limiter admits at most five requests per second.
+Day boundaries use Pacific midnight including daylight-saving changes. Status reports local estimates, not Google's
+authoritative balance; other applications using the project can spend quota outside this ledger.
+
+MongoDB records reservations and planned attempts before contacting YouTube. Redis admissions are atomic and
+persisted with AOF. Lost, restarted or uncertain accounting blocks live calls; it never resets counters silently.
+After restoring services, stop server instances, run `npm run quota:recover`, and restart them. Recovery fences old
+tickets and conservatively charges unresolved reservations using the journal. It can leave less usable budget for
+the day. Retain the persistent volumes; journal entries expire after seven days. The CI integration suite exercises
+real Redis/MongoDB without calling Google (`npm run test:quota:integration`).
+
+Reads get at most two delayed, jittered retries for transient failures, respecting Retry-After, quota and the
+30-second request deadline. Writes are never automatically replayed. A lost response after dispatch is reported
+as an uncertain write and must be verified before retrying. Exhausted quota disables that bucket for the day;
+missing-channel signup errors do not retry. Errors include a recovery message and retry delay when relevant.
+
+Validated public metadata is cached for at most 24 hours; account metadata for 15 minutes under a token-derived
+opaque namespace. Disconnect invalidates account caches and snapshots. Cache hits cost no quota. Responses
+include `quota` usage/reserved/released/remaining and `cache` hit/age/staleness fields. Expired cache data is never
+served. Account identity, final playlist eligibility and verification bypass cache. Account metadata can therefore
+reside in Redis for up to 15 minutes; credentials are never stored there or in the quota journal.
 
 ## Running Locally
 

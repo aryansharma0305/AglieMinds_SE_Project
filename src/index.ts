@@ -20,7 +20,9 @@ import { noBrowser, openInBrowser } from "./auth/browser.js";
 import { chooseCredentialStore } from "./auth/credentialStore.js";
 import { FixtureOAuthClient, GoogleOAuthClient } from "./auth/oauth.js";
 import { FixturePlaylistWriter, YouTubePlaylistWriter } from "./providers/playlistWriter.js";
-import { NoopQuotaGate } from "./quota/quotaGate.js";
+import { QuotaService } from "./quota/service.js";
+import { MemoryQuotaBackend } from "./quota/backend.js";
+import { PersistentQuotaBackend } from "./quota/persistentBackend.js";
 import { PlaylistService } from "./services/playlists.js";
 import { LocalWebServer } from "./web/localServer.js";
 
@@ -31,9 +33,14 @@ const abs = (p: string) => resolve(ROOT, p);
 async function main() {
   const env = loadEnv();
   logger.setLevel(env.LOG_LEVEL);
+  const quota = new QuotaService(env.YOUTUBE_PROVIDER === "fixture" ? new MemoryQuotaBackend() : new PersistentQuotaBackend({
+    project: env.YOUTUBE_PROJECT_ID ?? "", redisUrl: env.REDIS_URL, mongoUrl: env.MONGODB_URI, database: env.MONGODB_DATABASE,
+    limits: { general: env.QUOTA_GENERAL_LIMIT, search: env.QUOTA_SEARCH_LIMIT },
+  }));
+  const managedFetch = quota.wrapFetch();
 
   const provider: ChannelProvider =
-    env.YOUTUBE_PROVIDER === "live" ? new YouTubeApiProvider(env.YOUTUBE_API_KEY!) : new FixtureProvider(abs(env.FIXTURE_PATH));
+    env.YOUTUBE_PROVIDER === "live" ? new YouTubeApiProvider(env.YOUTUBE_API_KEY!, managedFetch) : new FixtureProvider(abs(env.FIXTURE_PATH));
 
   const scorer = new PythonScoringClient(abs(env.PYTHON_BIN), abs(env.WORKER_SCRIPT), env.WORKER_TIMEOUT_MS);
   await scorer.start().catch((e) => logger.error("scoring worker failed to start", { err: String(e) }));
@@ -43,26 +50,28 @@ async function main() {
   // FR-6: consent, tokens and the local pages. Fixtures use an offline stand-in for Google.
   const fixtureMode = provider instanceof FixtureProvider;
   const web = new LocalWebServer(env.LOCAL_WEB_HOST, env.LOCAL_WEB_PORT);
-  const oauth = fixtureMode ? new FixtureOAuthClient(await provider.currentChannelId()) : new GoogleOAuthClient(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET);
+  const oauth = fixtureMode ? new FixtureOAuthClient(await provider.currentChannelId()) : new GoogleOAuthClient(env.GOOGLE_CLIENT_ID, env.GOOGLE_CLIENT_SECRET, managedFetch);
   const store = await chooseCredentialStore(env.CREDENTIAL_STORE, fixtureMode);
   const opener = env.AUTO_OPEN_BROWSER ? openInBrowser : noBrowser;
   const auth = new AuthService(oauth, store, web, opener);
   web.attachConsent(auth);
 
   // YOUTUBE_ACCESS_TOKEN stays as a developer fallback for FR-3/FR-4 until everyone uses login.
-  const account = fixtureMode ? provider : new YouTubeAccountProvider(async () => (await auth.accessToken()) ?? env.YOUTUBE_ACCESS_TOKEN);
+  const account = fixtureMode ? provider : new YouTubeAccountProvider(async () => (await auth.accessToken()) ?? env.YOUTUBE_ACCESS_TOKEN, managedFetch);
   const recommendations = new RecommendationService(provider, account, scorer, env.SEARCH_PAGES_PER_CALL);
-  const engagement = new EngagementService(account);
+  const engagement = new EngagementService(account, Date.now, auth);
 
-  // FR-5: playlist proposals, local approval and creation. Quota is a pass-through until FR-8.
+  // FR-5/8: whole-operation reservations feed the same transport that charges each actual attempt.
   const playlists = new PlaylistService({
-    publicData: provider, scorer, access: auth, quota: new NoopQuotaGate(), web, openBrowser: opener,
-    writer: fixtureMode ? new FixturePlaylistWriter() : new YouTubePlaylistWriter(auth),
+    publicData: provider, scorer, access: auth, quota, web, openBrowser: opener,
+    writer: fixtureMode ? new FixturePlaylistWriter() : new YouTubePlaylistWriter(auth, managedFetch),
     searchPages: env.SEARCH_PAGES_PER_CALL, region: env.PLAYLIST_REGION,
   });
   web.attachApprovals(playlists);
   auth.onDisconnect((channelId) => playlists.forgetAccount(channelId));
-  const features = { auth, playlists };
+  auth.onDisconnect(() => quota.invalidateAccountCache());
+  auth.onDisconnect(() => engagement.forgetAccount());
+  const features = { auth, playlists, quota };
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
@@ -81,6 +90,7 @@ async function main() {
     scorer.stop();
     await web.close().catch(() => undefined);
     await closeTransport().catch(() => undefined);
+    await quota.close().catch(() => undefined);
     process.exit(0);
   };
   process.on("SIGINT", shutdown);

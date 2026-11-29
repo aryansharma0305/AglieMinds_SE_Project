@@ -18,7 +18,8 @@ export class YouTubeApiProvider implements ChannelProvider {
     let res: Response;
     try {
       res = await this.fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
-    } catch {
+    } catch (error) {
+      if (error instanceof AppError) throw error;
       throw new AppError(ErrorCode.PROVIDER_FAILURE, "Could not reach YouTube. Check network connectivity and retry.", { reason: "network" });
     }
     if (!res.ok) {

@@ -11,3 +11,5 @@
 | 2026-11-28 | Jos                 | Added FR-4 engagement analysis from [[stage-4-plan]]                     | [[fr4-review]]: 150 TypeScript tests, typecheck, build and offline smoke passed; real account check pending                                 |
 | 2026-11-29 | Aryan               | Wrote my plan and thought process for FR-5 and FR-6                      | [[stage-5-6-plan]], [[fr6-login-thoughts]], [[fr5-playlist-thoughts]]                                                                       |
 | 2026-11-29 | Aryan (AI-assisted) | Added FR-6 login and FR-5 playlist creation from [[stage-5-6-plan]] | [[fr5-fr6-review]]: 202 TypeScript tests, 12 Python tests, typecheck, build and offline smoke passed; real Google account check pending |
+| 2026-11-29 | Jos | Wrote my short FR-7 and FR-8 plan for stage 7-8 | [[stage-7-8-plan]] |
+| 2026-11-29 | Jos | Added FR-7 contracts and FR-8 shared quota from [[stage-7-8-plan]] | [[fr7-fr8-review]]: 229 regular tests, nine Redis/MongoDB tests, typecheck and build passed; real Google account check pending |

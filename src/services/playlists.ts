@@ -13,6 +13,7 @@ import type { Scorer } from "../worker/scoringClient.js";
 import { CatalogService, normaliseVideo, videoText, type Video } from "./catalog.js";
 import { byScoreThenId } from "./discovery.js";
 import { PlaylistStore, type Approval, type Operation, type Proposal, type ProposalItem } from "./playlistStore.js";
+import { freshReads } from "../quota/scope.js";
 
 /** FR-5.8: proposals and approvals expire ten minutes after the preview is created. */
 export const PROPOSAL_TTL_MS = 10 * 60_000;
@@ -437,6 +438,13 @@ export class PlaylistService {
     return this.operationStatus(account, operationId);
   }
 
+  /** Read only the public preview fields, scoped to the currently authenticated owner. */
+  proposalStatus(account: ConnectedAccount, id: string, revision: number) {
+    const p = this.store.getProposal(account.channelId, id, revision);
+    if (!p) throw new AppError(ErrorCode.NOT_FOUND, "No proposal with this ID and revision exists for the connected account.");
+    return { data: { proposal: proposalView(p, this.now()) }, coverage: { complete: true } };
+  }
+
   // ---------------------------------------------------------------- internals
 
   private liveProposal(account: ConnectedAccount, id: string, revision: number): Proposal {
@@ -464,7 +472,7 @@ export class PlaylistService {
 
   /** FR-5.9: current eligibility and durations; any material change needs a new approved preview. */
   private async recheck(items: ProposalItem[], c: Proposal["constraints"]) {
-    const raw = await this.rawVideos(items.map((i) => i.video_id));
+    const raw = await freshReads(() => this.rawVideos(items.map((i) => i.video_id)));
     const changed: string[] = [];
     for (const item of items) {
       const r = raw.get(item.video_id);
