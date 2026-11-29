@@ -8,6 +8,7 @@ export interface ScoringVersion {
   preprocess: string;
   scoring: string;
   profile_scoring?: string;
+  comparison_scoring?: string;
   sklearn: string;
 }
 
@@ -35,6 +36,18 @@ export interface Scorer {
   ready(): boolean;
 }
 
+export interface ComparisonScore {
+  score: number | null;
+  unavailable_reason: string | null;
+  shared_terms: string[];
+  unique_terms_a: string[];
+  unique_terms_b: string[];
+}
+export interface ComparisonScorer {
+  readonly version: ScoringVersion | null;
+  compare(text_a: string, text_b: string): Promise<ComparisonScore>;
+}
+
 interface Pending {
   resolve: (v: unknown) => void;
   reject: (e: Error) => void;
@@ -42,7 +55,7 @@ interface Pending {
 }
 
 /** Private Python child process speaking JSON lines over stdio (Section 2.1, DC-02). */
-export class PythonScoringClient implements ProfileScorer {
+export class PythonScoringClient implements ProfileScorer, ComparisonScorer {
   private proc: ChildProcessWithoutNullStreams | null = null;
   private pending = new Map<string, Pending>();
   private readyPromise: Promise<void> | null = null;
@@ -136,6 +149,10 @@ export class PythonScoringClient implements ProfileScorer {
   async rankProfile(sources: ProfileSource[], docs: { id: string; text: string }[]): Promise<ProfileScore[]> {
     return (await this.send<{ scores: ProfileScore[] }>("rank_profile", { sources, docs })).scores;
   }
+  compare(text_a: string, text_b: string): Promise<ComparisonScore> {
+    return this.send<ComparisonScore>("compare", { text_a, text_b });
+  }
+
   stop() {
     this.proc?.stdin.end();
     this.proc?.kill();

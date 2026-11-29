@@ -24,4 +24,8 @@ Stage 7-8: [[stage-7-8-plan]] - Jos's plan for FR-7 tool contracts and FR-8 quot
 
 FR-7 and FR-8 checks and results: [[fr7-fr8-review]].
 
+Stage 9: [[stage-9-plan]] - Karan Mansuria's thought process and plan for FR-9 video and playlist comparison.
+
+FR-9 checks and results: [[fr9-review]].
+
 Folders are as per PARA - `inbox` for new research notes from brain-ingest, `projects` for current stage work, `areas`, `resources` and `archive` for later. Every run gets a line in [[log]].

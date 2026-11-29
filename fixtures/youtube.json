@@ -1,5 +1,13 @@
 {
   "_note": "Synthetic fixture data for offline tests. Contains no real personal data.",
+  "publicPlaylists": [
+    { "id": "PLfixturepublic", "snippet": { "title": "Public Python Course" }, "contentDetails": { "itemCount": 4 } },
+    { "id": "PLfixtureempty", "snippet": { "title": "Empty Public Course" }, "contentDetails": { "itemCount": 0 } }
+  ],
+  "publicPlaylistItems": {
+    "PLfixturepublic": ["vid001AAAAA", "vid002AAAAA", "vid001AAAAA", null],
+    "PLfixtureempty": []
+  },
   "videos": [
     {
       "id": "vid001AAAAA",

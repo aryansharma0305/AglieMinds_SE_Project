@@ -1,12 +1,12 @@
 import { AppError, ErrorCode } from "../core/errors.js";
 import { safeYouTubeReason } from "./youtubeErrors.js";
-import type { RawVideo, RawChannel, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider } from "./types.js";
+import type { RawVideo, RawChannel, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider, ComparisonProvider, RawPlaylist } from "./types.js";
 
 const BASE = "https://www.googleapis.com/youtube/v3";
 const TIMEOUT_MS = 8000;
 
 /** Live YouTube Data API v3 provider using an API key for public data. */
-export class YouTubeApiProvider implements ChannelProvider {
+export class YouTubeApiProvider implements ChannelProvider, ComparisonProvider {
   readonly name = "youtube-data-api-v3";
 
   constructor(private apiKey: string, private fetchImpl: typeof fetch = fetch) {}
@@ -66,10 +66,29 @@ export class YouTubeApiProvider implements ChannelProvider {
     return { ids: (r.items ?? []).flatMap((i) => i.id?.channelId ? [i.id.channelId] : []), nextPageToken: r.nextPageToken };
   }
 
+  async playlistsList(id: string): Promise<RawPlaylist[]> {
+    const r = await this.get<{ items?: RawPlaylist[] }>("playlists", { part: "snippet,contentDetails", id });
+    return r.items ?? [];
+  }
+
   async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
-    const r = await this.get<{ items?: { contentDetails?: { videoId?: string } }[]; nextPageToken?: string }>("playlistItems", {
+    const page = await this.publicPlaylistItemsList(p);
+    return { ids: page.ids, nextPageToken: page.nextPageToken };
+  }
+
+  async publicPlaylistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
+    const r = await this.get<{ items?: unknown[]; nextPageToken?: string; pageInfo?: { totalResults?: number } }>("playlistItems", {
       part: "contentDetails", playlistId: p.playlistId, maxResults: p.maxResults, pageToken: p.pageToken,
     });
-    return { ids: (r.items ?? []).flatMap((i) => i.contentDetails?.videoId ? [i.contentDetails.videoId] : []), nextPageToken: r.nextPageToken };
+    // Every raw position consumes the comparison cap, including malformed/unavailable slots.
+    const itemIds = (r.items ?? []).map(item => {
+      if (!item || typeof item !== "object") return null;
+      const details = (item as { contentDetails?: unknown }).contentDetails;
+      if (!details || typeof details !== "object") return null;
+      const id = (details as { videoId?: unknown }).videoId;
+      return typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : null;
+    });
+    return { ids: itemIds.filter((id): id is string => id !== null), itemIds, inspected: itemIds.length,
+      totalResults: r.pageInfo?.totalResults, nextPageToken: r.nextPageToken };
   }
 }

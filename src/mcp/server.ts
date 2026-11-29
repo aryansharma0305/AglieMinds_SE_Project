@@ -13,6 +13,8 @@ import { validPeriods, type EngagementService } from "../services/engagement.js"
 import type { AuthService } from "../auth/authService.js";
 import type { PlaylistService } from "../services/playlists.js";
 import { registerAccountTools, registerPlaylistTools } from "./tools/accountAndPlaylists.js";
+import type { ComparisonService } from "../services/comparison.js";
+import { registerComparisonTool } from "./tools/comparison.js";
 import { registerResourcesAndPrompts } from "./resources.js";
 
 export const SERVER_NAME = "youtube-video-intelligence";
@@ -68,6 +70,7 @@ export const AnalyzeEngagementInput = z.strictObject({
   .refine((args) => !(args.save_snapshot || args.compare_snapshot_id) || args.snapshot_consent, { message: "Saving or comparing snapshots requires explicit snapshot_consent." });
 
 export interface AccountFeatures {
+  comparison?: ComparisonService;
   auth?: AuthService;
   playlists?: PlaylistService;
   quota?: { status(): Promise<unknown> };
@@ -184,6 +187,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
     },
   );
 
+  if (account.comparison) registerComparisonTool(server, account.comparison);
   if (account.auth) registerAccountTools(server, account.auth);
   if (account.playlists) registerPlaylistTools(server, account.playlists);
   registerResourcesAndPrompts(server, account);

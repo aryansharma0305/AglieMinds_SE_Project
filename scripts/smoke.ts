@@ -58,6 +58,21 @@ try {
     const r = await client.callTool({ name, arguments: args });
     return { isError: Boolean(r.isError), body: JSON.parse((r.content as { text: string }[])[0]!.text) };
   };
+  // FR-9: mixed public sources work before account authorisation.
+  assert(tools.some(t => t.name === "compare_learning_sources"));
+  const compared = await tool("compare_learning_sources", {
+    source_a: { kind: "video", ref: "vid001AAAAA" },
+    source_b: { kind: "playlist", ref: "PLfixturepublic" },
+  });
+  assert.equal(compared.isError, false);
+  assert.deepEqual(compared.body.data.shared_video_ids, ["vid001AAAAA"]);
+  assert.equal(compared.body.data.source_b.unique_accessible_video_count, 2);
+  assert.equal(compared.body.coverage.source_b.fetched, 4);
+  assert.equal(compared.body.coverage.source_b.duplicates, 1);
+  assert.equal(compared.body.coverage.source_b.unavailable, 1);
+  assert(compared.body.data.topic_comparison.score > 0);
+  console.log("compare_learning_sources: mixed public sources, duplicates and missing entry [pass]");
+
   const start = (await tool("start_authorisation", { access_mode: "curate" })).body.data;
   const consentHtml = await (await fetch(start.consent_url)).text();
   const googleLink = /class="button primary" href="([^"]+)"/.exec(consentHtml)![1]!.replace(/&amp;/g, "&");

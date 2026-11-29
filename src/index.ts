@@ -6,9 +6,10 @@ import { logger } from "./core/logger.js";
 import { MCP_PATH, startHttpServer } from "./mcp/http.js";
 import { buildServer } from "./mcp/server.js";
 import { FixtureProvider } from "./providers/fixtureProvider.js";
-import type { ChannelProvider } from "./providers/types.js";
+import type { ChannelProvider, ComparisonProvider } from "./providers/types.js";
 import { YouTubeApiProvider } from "./providers/youtubeApi.js";
 import { YouTubeAccountProvider } from "./providers/accountProvider.js";
+import { ComparisonService } from "./services/comparison.js";
 import { CatalogService } from "./services/catalog.js";
 import { DiscoveryService } from "./services/discovery.js";
 import { ChannelDiscoveryService } from "./services/channels.js";
@@ -39,7 +40,7 @@ async function main() {
   }));
   const managedFetch = quota.wrapFetch();
 
-  const provider: ChannelProvider =
+  const provider: ChannelProvider & ComparisonProvider =
     env.YOUTUBE_PROVIDER === "live" ? new YouTubeApiProvider(env.YOUTUBE_API_KEY!, managedFetch) : new FixtureProvider(abs(env.FIXTURE_PATH));
 
   const scorer = new PythonScoringClient(abs(env.PYTHON_BIN), abs(env.WORKER_SCRIPT), env.WORKER_TIMEOUT_MS);
@@ -71,7 +72,8 @@ async function main() {
   auth.onDisconnect((channelId) => playlists.forgetAccount(channelId));
   auth.onDisconnect(() => quota.invalidateAccountCache());
   auth.onDisconnect(() => engagement.forgetAccount());
-  const features = { auth, playlists, quota };
+  const comparison = new ComparisonService(provider, scorer);
+  const features = { auth, playlists, quota, comparison };
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {

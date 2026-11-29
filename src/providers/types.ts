@@ -29,6 +29,9 @@ export interface SearchPage {
   nextPageToken?: string;
   /** Raw entries inspected before dropping unusable/malformed IDs. */
   inspected?: number;
+  /** One slot per raw playlist entry, including entries without usable IDs. */
+  itemIds?: (string | null)[];
+  totalResults?: number;
   entries?: { id: string; addedAt?: string }[];
 }
 
@@ -68,7 +71,13 @@ export interface ChannelProvider extends YouTubeProvider {
 
 export interface PageParams { maxResults: number; pageToken?: string }
 export interface AccountPage<T> { items: T[]; nextPageToken?: string; inspected?: number }
-export interface RawPlaylist { id: string; snippet?: { title?: string } }
+export interface RawPlaylist { id: string; snippet?: { title?: string }; contentDetails?: { itemCount?: number } }
+
+export interface ComparisonProvider extends YouTubeProvider {
+  playlistsList(id: string): Promise<RawPlaylist[]>;
+  /** Public entry reads must not fall through to account collections in fixtures. */
+  publicPlaylistItemsList(params: PlaylistItemsParams): Promise<SearchPage>;
+}
 
 export type PlaylistPrivacy = "private" | "unlisted" | "public";
 
