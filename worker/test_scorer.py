@@ -79,6 +79,33 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual(scores, [{"id": "p", "score": 0.0, "terms": [], "source_scores": []}])
 
 
+class ComparisonTests(unittest.TestCase):
+    def compare(self, a, b):
+        result = scorer.handle(__import__("json").dumps({"id": "cmp", "op": "compare", "params": {"text_a": a, "text_b": b}}))
+        self.assertTrue(result["ok"], result)
+        return result["result"]
+
+    def test_identical_and_disjoint(self):
+        self.assertEqual(self.compare("python algebra", "python algebra")["score"], 1.0)
+        self.assertEqual(self.compare("python", "astronomy")["score"], 0.0)
+
+    def test_empty_vectors_are_unavailable(self):
+        for a, b in [("", "python"), ("python", "the video"), ("", "")]:
+            result = self.compare(a, b)
+            self.assertIsNone(result["score"])
+            self.assertEqual(result["unavailable_reason"], "insufficient_topic_text")
+
+    def test_terms_are_complete_stable_and_symmetric(self):
+        a, b = "python algebra matrices", "python astronomy planets"
+        result = self.compare(a, b)
+        self.assertEqual(result, self.compare(a, b))
+        self.assertEqual(result["shared_terms"], ["python"])
+        self.assertEqual(result["unique_terms_a"], ["algebra", "matrices"])
+        self.assertEqual(result["unique_terms_b"], ["astronomy", "planets"])
+        self.assertEqual(result["score"], self.compare(b, a)["score"])
+        self.assertTrue(0 < result["score"] < 1)
+
+
 class ProtocolTests(unittest.TestCase):
     def test_unknown_op(self):
         self.assertFalse(scorer.handle('{"id":"1","op":"nope"}')["ok"])

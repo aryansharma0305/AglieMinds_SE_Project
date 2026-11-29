@@ -69,3 +69,18 @@ export function parseChannelRef(raw: string): ChannelRef {
 }
 
 export const channelUrl = (id: string) => `https://www.youtube.com/channel/${id}`;
+
+/** Public playlist references: parse locally; never fetch a user-supplied URL. */
+export function parsePlaylistRef(raw: string): string {
+  const ref = raw.trim();
+  const idPattern = /^[A-Za-z0-9_-]{1,128}$/;
+  if (ref.length <= 2048 && idPattern.test(ref)) return ref;
+  try {
+    const url = new URL(ref);
+    const id = url.searchParams.get("list");
+    if (ref.length <= 2048 && ["http:", "https:"].includes(url.protocol) && YT_HOSTS.has(url.hostname.toLowerCase()) &&
+        !url.username && !url.password && !url.port && ["/playlist", "/watch"].includes(url.pathname) && id && idPattern.test(id)) return id;
+  } catch { /* Invalid or unsupported reference. */ }
+  throw new AppError(ErrorCode.INVALID_INPUT, "Not a valid YouTube playlist reference. Provide a playlist ID or a youtube.com/playlist?list=ID link.");
+}
+export const playlistUrl = (id: string) => `https://www.youtube.com/playlist?list=${id}`;

@@ -139,7 +139,31 @@ def op_rank_profile(params: dict[str, Any]) -> dict[str, Any]:
     return {"scores": out}
 
 
-OPS = {"rank": op_rank, "rank_profile": op_rank_profile, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
+def op_compare(params: dict[str, Any]) -> dict[str, Any]:
+    """Compare two source documents; zero vectors have no defined cosine score."""
+    texts = [params.get("text_a") or "", params.get("text_b") or ""]
+    result = {"score": None, "unavailable_reason": "insufficient_topic_text",
+              "shared_terms": [], "unique_terms_a": [], "unique_terms_b": []}
+    vec = TfidfVectorizer(preprocessor=preprocess, stop_words=sorted(STOP_WORDS),
+                          token_pattern=r"(?u)\b[a-z][a-z0-9]+\b", sublinear_tf=True, norm="l2")
+    try:
+        matrix = vec.fit_transform(texts)
+    except ValueError:
+        return result
+    vocab = vec.get_feature_names_out()
+    a, b = (matrix[index].toarray().ravel() for index in (0, 1))
+    result["shared_terms"] = [str(term) for index, term in enumerate(vocab) if a[index] > 0 and b[index] > 0]
+    result["unique_terms_a"] = [str(term) for index, term in enumerate(vocab) if a[index] > 0 and b[index] == 0]
+    result["unique_terms_b"] = [str(term) for index, term in enumerate(vocab) if b[index] > 0 and a[index] == 0]
+    if matrix[0].nnz and matrix[1].nnz:
+        result["score"] = round(float(np.clip(cosine_similarity(matrix[0], matrix[1])[0, 0], 0, 1)), SCORE_DIGITS)
+        result["unavailable_reason"] = None
+    return result
+
+
+VERSION["comparison_scoring"] = "two-source-tfidf-cosine-1.0"
+
+OPS = {"compare": op_compare, "rank": op_rank, "rank_profile": op_rank_profile, "keywords": op_keywords, "ping": lambda _p: {"pong": True}}
 
 
 def handle(line: str) -> dict[str, Any]:

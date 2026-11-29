@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
-import type { RawVideo, RawChannel, RawPlaylist, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider, AccountProvider, PageParams, AccountPage } from "./types.js";
+import type { RawVideo, RawChannel, RawPlaylist, SearchPage, SearchParams, ChannelSearchParams, PlaylistItemsParams, ChannelProvider, AccountProvider, PageParams, AccountPage, ComparisonProvider } from "./types.js";
 
 const tokens = (s: string) => s.toLowerCase().split(/[^a-z0-9]+/).filter((t) => t.length > 1);
 
 interface FixtureData {
   videos: RawVideo[];
+  publicPlaylists?: RawPlaylist[];
+  publicPlaylistItems?: Record<string, (string | null)[]>;
   channels?: RawChannel[];
   /** Video IDs in uploads-playlist order (newest first), including unavailable entries. */
   uploadPlaylists?: Record<string, string[]>;
@@ -19,9 +21,11 @@ interface FixtureData {
 }
 
 /** Offline provider over synthetic sample data. Never touches the network. */
-export class FixtureProvider implements ChannelProvider, AccountProvider {
+export class FixtureProvider implements ChannelProvider, AccountProvider, ComparisonProvider {
   readonly name = "fixture";
   private videos: RawVideo[];
+  private publicPlaylists: RawPlaylist[];
+  private publicPlaylistItems: Record<string, (string | null)[]>;
   private channels: RawChannel[];
   private uploadPlaylists: Record<string, string[]>;
   private account: NonNullable<FixtureData["account"]>;
@@ -29,6 +33,8 @@ export class FixtureProvider implements ChannelProvider, AccountProvider {
   constructor(source: string | FixtureData) {
     const data: FixtureData = typeof source === "string" ? JSON.parse(readFileSync(source, "utf8")) as FixtureData : source;
     this.videos = data.videos;
+    this.publicPlaylists = data.publicPlaylists ?? [];
+    this.publicPlaylistItems = data.publicPlaylistItems ?? {};
     this.channels = data.channels ?? [];
     this.uploadPlaylists = data.uploadPlaylists ?? {};
     this.account = data.account ?? {};
@@ -66,6 +72,18 @@ export class FixtureProvider implements ChannelProvider, AccountProvider {
       id: c.id, score: tokens(`${c.snippet?.title ?? ""} ${c.snippet?.description ?? ""}`).filter((t) => q.has(t)).length,
     })).filter((c) => c.score > 0).sort((a, b) => b.score - a.score || a.id.localeCompare(b.id)).map((c) => c.id);
     return this.page(ids, p.maxResults, p.pageToken);
+  }
+
+  async playlistsList(id: string): Promise<RawPlaylist[]> {
+    return this.publicPlaylists.filter(p => p.id === id);
+  }
+
+  async publicPlaylistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {
+    const publicItems = this.publicPlaylistItems[p.playlistId] ?? [];
+    const start = p.pageToken ? Number(p.pageToken) : 0;
+    const itemIds = publicItems.slice(start, start + p.maxResults);
+    return { ids: itemIds.filter((id): id is string => id !== null), itemIds, inspected: itemIds.length,
+      totalResults: publicItems.length, nextPageToken: start + itemIds.length < publicItems.length ? String(start + itemIds.length) : undefined };
   }
 
   async playlistItemsList(p: PlaylistItemsParams): Promise<SearchPage> {

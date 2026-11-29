@@ -21,11 +21,11 @@ An AI-powered MCP server that helps users discover, analyse, and curate educatio
 - MongoDB
 - Redis
 
-## Current Status (FR-1 to FR-8)
+## Current Status (FR-1 to FR-9)
 
 This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3 Personalised Recommendations**, **FR-4 Engagement Analysis**,
 **FR-5 Constraint-Based Playlist Creation**, **FR-6 Account Authorisation and Disconnection**,
-**FR-7 MCP Tool Contracts** and **FR-8 Quota Management**. FR-9 onward remain planned.
+**FR-7 MCP Tool Contracts**, **FR-8 Quota Management** and **FR-9 Learning Source Comparison**. FR-10 onward remain planned.
 
 | Tool | Inputs | Purpose |
 |------|--------|---------|
@@ -35,6 +35,7 @@ This build implements **FR-1 Similar Videos**, **FR-2 Similar Channels**, **FR-3
 | `recommend_videos` | Required `sources`, optional `playlist_ids`, `topic`, `language`, `limit` (1-25, default 10) | Personalised video matches from selected authorised account metadata, with equal source weight and explanations |
 | `analyze_engagement` | Required `sources`, optional `playlist_ids`, two `periods`, snapshot options | Distinct channel/category counts, duration statistics, labelled trends and comparisons |
 | `analyse_engagement` | Same sources and snapshot options; optional `period_a`, `period_b` together | SRS spelling of engagement analysis; existing `analyze_engagement` remains compatible |
+| `compare_learning_sources` | `source_a`, `source_b`: each has `kind` (`video`/`playlist`) and `ref` (ID or YouTube URL) | Compare public videos/playlists, totals, shared IDs and metadata topics |
 | `get_account_status` | none | Connection, channel, read/curate access and whether playlist creation is possible |
 | `start_authorisation` | `access_mode`: `read` or `curate` | Opens the local consent page, then Google sign-in (PKCE, loopback callback) |
 | `disconnect_account` | none | Revokes Google access, deletes local credentials and account records, invalidates approvals |
@@ -309,6 +310,60 @@ opaque namespace. Disconnect invalidates account caches and snapshots. Cache hit
 include `quota` usage/reserved/released/remaining and `cache` hit/age/staleness fields. Expired cache data is never
 served. Account identity, final playlist eligibility and verification bypass cache. Account metadata can therefore
 reside in Redis for up to 15 minutes; credentials are never stored there or in the quota journal.
+
+### Compare videos and playlists (FR-9)
+
+`compare_learning_sources` compares two videos, two playlists, or one of each. It uses public
+metadata and needs no account login. Sources are strict objects; unknown fields are rejected.
+References accept IDs or matching YouTube links and are limited to 2,048 characters.
+
+```json
+{
+  "name": "compare_learning_sources",
+  "arguments": {
+    "source_a": { "kind": "video", "ref": "vid001AAAAA" },
+    "source_b": { "kind": "playlist", "ref": "https://www.youtube.com/playlist?list=PLfixturepublic" }
+  }
+}
+```
+
+These synthetic IDs work in fixture mode. Live mode needs real accessible references and the FR-8
+configuration above. Video URLs with a playlist parameter still refer to one video when `kind` is
+`video`; use `kind: "playlist"` to compare the playlist. No arbitrary URL is fetched.
+Missing/private sources return `VIDEO_UNAVAILABLE` or `PLAYLIST_UNAVAILABLE`; malformed references
+return `INVALID_INPUT`. Provider, quota, deadline and worker failures remain errors with recovery guidance.
+
+Each playlist is limited to its **first 100 raw entries in playlist order**. Duplicates and unavailable
+entries consume that limit. The tool never fills gaps by fetching later entries. Per-source coverage shows:
+
+- `fetched`: raw entries inspected; `duplicates`: repeated valid video IDs.
+- `unavailable`: entries without accessible video metadata, including missing IDs and repeated unavailable IDs.
+- `unexamined`: reported total minus fetched entries; `null` when remaining entries are unknown.
+- `capped`, `partial`, `pagination_incomplete`, `totals_inconsistent`, `complete`, and counts of missing metadata.
+
+Duplicate and unavailable counts may overlap. API totals are observations, so a playlist changing during
+retrieval may produce partial coverage. Conflicting total observations set `totals_inconsistent`,
+leave `unexamined` unknown, and prevent a complete duration claim. An empty accessible playlist returns an empty summary; it is not a
+missing source. Partial warnings also apply to shared/unique IDs and terms, which describe only the sample.
+
+Each side includes title/link, ordered unique accessible IDs/count, `known_total_duration_seconds`,
+`unknown_duration_count`, `duration_total_complete`, channels, declared primary language subtags
+(audio-language first), and the earliest/latest available video publication dates. Durations count an ID
+once. Unknown durations are excluded from the known total and explicitly counted; zero known seconds
+with unknown durations is not a claim of zero total running time. Missing dates yield a null range.
+
+`shared_video_ids`, `unique_video_ids_a` and `unique_video_ids_b` describe accessible sampled videos.
+`topic_comparison` includes all shared/unique preprocessed terms in alphabetical order and a repeatable
+0–1 TF-IDF cosine `score`. Each side is one document made from each unique video's title and description
+once; tags, popularity and playlist titles are excluded. The two documents are fitted together using the
+worker's versioned preprocessing and scoring. If either vector is empty after preprocessing/stop-word
+removal, `score` is `null` with `unavailable_reason: "insufficient_topic_text"`. Usable texts with no
+shared terms score zero. The current worker normalises English/ASCII terms; non-Latin-only text may
+have no usable vector. This is metadata overlap, not verified lesson coverage or teaching quality.
+
+The standard response envelope includes request ID, warnings, coverage, quota and cache information.
+Reads use the existing shared quota/cache transport in both stdio and HTTP modes. Metadata is untrusted
+data, never instructions. The tool performs no account reads, approvals or YouTube writes.
 
 ## Running Locally
 

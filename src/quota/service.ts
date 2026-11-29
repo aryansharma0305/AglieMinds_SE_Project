@@ -74,7 +74,7 @@ export class QuotaService implements QuotaGate {
       const cached = await this.backend.cacheGet(key);
       if (cached && cached.expires > Date.now()) {
         let valid = false;
-        try { valid = validYouTubeResponse(JSON.parse(cached.body)); } catch { /* never serve corrupt cache data */ }
+        try { valid = validYouTubeResponse(JSON.parse(cached.body), resource); } catch { /* never serve corrupt cache data */ }
         if (valid) {
           scope.usage.cache_hits++;
           scope.usage.oldest_cache_at = Math.min(scope.usage.oldest_cache_at ?? cached.at, cached.at);
@@ -130,7 +130,7 @@ export class QuotaService implements QuotaGate {
       if (cacheable) {
         const body = await response.clone().text();
         let valid = false;
-        try { valid = body.length <= 5_000_000 && validYouTubeResponse(JSON.parse(body)); } catch { /* malformed responses are request-local failures */ }
+        try { valid = body.length <= 5_000_000 && validYouTubeResponse(JSON.parse(body), resource); } catch { /* malformed responses are request-local failures */ }
         if (!valid) throw new AppError(ErrorCode.PROVIDER_FAILURE, "YouTube returned invalid metadata. Retry later.", { reason: "invalid_response" });
         const at = Date.now();
         await this.backend.cacheSet(key, { body, at, expires: at + (token ? 15 * 60_000 : 24 * 3600_000) });
