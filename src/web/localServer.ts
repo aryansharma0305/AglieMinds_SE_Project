@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import type { CallbackOutcome, ConsentView, LocalWebHost } from "../auth/authService.js";
 import { SCOPES } from "../auth/oauth.js";
 import { logger } from "../core/logger.js";
+import { quotaScopes } from "../quota/scope.js";
 import type { ApprovalPageView } from "../services/playlists.js";
 
 export interface ConsentHandler {
@@ -55,7 +56,10 @@ export class LocalWebServer implements LocalWebHost {
   ensureStarted(): Promise<string> {
     if (this.starting) return this.starting;
     this.starting = new Promise<string>((resolve, reject) => {
-      const server = createServer((req, res) => { void this.route(req, res); });
+      // The server is started lazily from inside a tool call, and request handlers would otherwise inherit that
+      // call's (soon closed) quota scope via AsyncLocalStorage, failing every later YouTube read with
+      // DEADLINE_EXCEEDED. Each page request gets its own scope from the quota layer instead.
+      const server = createServer((req, res) => { quotaScopes.exit(() => { void this.route(req, res); }); });
       server.once("error", (e) => { this.starting = null; reject(e); });
       server.listen(this.port, this.host, () => {
         const { port } = server.address() as AddressInfo;
@@ -80,7 +84,9 @@ export class LocalWebServer implements LocalWebHost {
     res.writeHead(status, {
       "content-type": "text/html; charset=utf-8",
       "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-      "x-frame-options": "DENY", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "cache-control": "no-store",
+      "x-frame-options": "DENY", "x-content-type-options": "nosniff", // "same-origin", not "no-referrer": under no-referrer browsers send `Origin: null` on our own form posts,
+      // which the approval Origin check must reject. Cross-site links (YouTube, Google) still get no referrer.
+      "referrer-policy": "same-origin", "cache-control": "no-store",
       ...extra,
     }).end(html);
   }

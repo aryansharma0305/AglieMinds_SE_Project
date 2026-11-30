@@ -125,12 +125,15 @@ describe("FR-5 and FR-6 through MCP and the local pages", () => {
     expect(html).not.toContain(XSS);
     expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(html).toMatch(/Privacy<\/th><td><strong>private/);
+    // Under "no-referrer" a real browser sends `Origin: null` on this form's POST, so approval could never succeed.
+    expect(page.headers.get("referrer-policy")).toBe("same-origin");
     const cookie = page.headers.get("set-cookie")!.split(";")[0]!;
     const csrf = /name="csrf" value="([^"]+)"/.exec(html)![1]!;
     const post = (headers: Record<string, string>, form = `csrf=${csrf}&action=approve`) =>
       fetch(approvalUrl, { method: "POST", body: form, headers: { "content-type": "application/x-www-form-urlencoded", ...headers } });
 
     expect((await post({ cookie })).status).toBe(403); // no Origin
+    expect((await post({ cookie, origin: "null" })).status).toBe(403); // opaque origin
     expect((await post({ cookie, origin: "http://evil.example.com" })).status).toBe(403);
     expect((await post({ origin: base })).status).toBe(403); // no cookie
     expect((await post({ cookie, origin: base }, "csrf=wrong&action=approve")).status).toBe(403);

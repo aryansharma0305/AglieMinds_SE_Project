@@ -1,0 +1,62 @@
+# Full stack: MCP server (http://127.0.0.1:4000/mcp) + Redis + MongoDB.
+#   docker compose up --build -d
+#
+# The app uses host networking (Linux). The server deliberately binds only to 127.0.0.1 in live
+# mode, and Google's OAuth "Desktop app" redirect must land on 127.0.0.1 - with a bridge network
+# neither would be reachable from your browser or MCP client.
+name: agileminds
+
+services:
+  redis:
+    image: redis:7.4.2
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always"]
+    ports: ["127.0.0.1:6389:6379"]
+    volumes: ["redis-data:/data"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  mongo:
+    image: mongo:8.0.5
+    ports: ["127.0.0.1:27029:27017"]
+    volumes: ["mongo-data:/data/db"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  app:
+    build: .
+    image: agileminds-mcp
+    network_mode: host
+    # Keys and mode (YOUTUBE_PROVIDER, YOUTUBE_API_KEY, GOOGLE_CLIENT_*, YOUTUBE_PROJECT_ID, ...).
+    env_file:
+      - path: .env
+        required: false
+    # Container-specific settings; these override anything in .env.
+    environment:
+      MCP_TRANSPORT: http
+      MCP_HTTP_HOST: 127.0.0.1
+      MCP_HTTP_PORT: "4000"
+      REDIS_URL: redis://127.0.0.1:6389
+      MONGODB_URI: mongodb://127.0.0.1:27029
+      PYTHON_BIN: .venv/bin/python
+      # Consent / OAuth callback / playlist approval pages: fixed port so the link is predictable.
+      LOCAL_WEB_PORT: "4001"
+      # No browser or OS keychain inside the container: tools return the link to open, and
+      # sign-in lasts until the container restarts.
+      AUTO_OPEN_BROWSER: "false"
+      CREDENTIAL_STORE: memory
+    depends_on:
+      redis: { condition: service_healthy }
+      mongo: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  redis-data:
+  mongo-data:

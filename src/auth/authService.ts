@@ -145,7 +145,7 @@ export class AuthService implements AccountAccess {
 
   /** FR-6.1 loopback callback. State is single-use and expires after five minutes. */
   async handleCallback(q: { state?: string | null; code?: string | null; error?: string | null }): Promise<CallbackOutcome> {
-    const fail = (message: string): CallbackOutcome => ({ ok: false, title: "Not connected", message });
+    const fail = (message: string): CallbackOutcome => { logger.warn("oauth sign-in not completed", { message }); return { ok: false, title: "Not connected", message }; };
     const p = q.state ? [...this.pending.values()].find((x) => x.state === q.state) : undefined;
     if (!p) return fail("This sign-in link is not recognised or was already used. Ask your AI client to start the connection again.");
     if (p.used) return fail("This sign-in link was already used. Ask your AI client to start the connection again.");
@@ -173,7 +173,10 @@ export class AuthService implements AccountAccess {
     let channel;
     try {
       channel = await this.oauth.lookupChannel(tokens.access_token);
-    } catch {
+    } catch (err) {
+      logger.warn("oauth channel lookup failed", err instanceof AppError
+        ? { code: err.code, reason: err.reason, message: err.message }
+        : { err: err instanceof Error ? err.message : String(err) });
       await this.oauth.revoke(tokens.refresh_token ?? tokens.access_token);
       return fail("Could not identify the YouTube channel for this account. Try again later.");
     }

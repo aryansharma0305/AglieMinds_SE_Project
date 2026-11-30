@@ -17,16 +17,32 @@ const make = (project = `test-${randomUUID()}`, limits = { general: 8000, search
 afterEach(async () => { await Promise.allSettled(open.splice(0).map((client) => client.close())); });
 
 describe.skipIf(process.env.RUN_QUOTA_INTEGRATION !== "1")("FR-8 real Redis AOF and Mongo journal", () => {
-  it("does not let an old broken instance re-block a separately recovered project", async () => {
+  it("fences tickets from before a recovery without letting them re-block the rebuilt ledger", async () => {
     const { backend: old, project } = make();
-    await old.reserve({ general: 1, search: 0 }, "before");
+    const stale = await old.reserve({ general: 1, search: 0 }, "before");
     const redis = createClient({ url: redisUrl }); redis.on("error", () => {}); await redis.connect();
     try { await redis.del(`${projectPrefix(project)}:quota:${pacificDay().day}`); } finally { redis.destroy(); }
-    await expect(old.reserve({ general: 1, search: 0 }, "lost")).rejects.toMatchObject({ code: "QUOTA_UNCERTAIN" });
-    const { backend: repaired } = make(project);
-    expect((await repaired.recover()).ready).toBe(true);
-    await expect(old.reserve({ general: 1, search: 0 }, "old-process")).rejects.toMatchObject({ code: "QUOTA_UNCERTAIN" });
-    expect((await repaired.status()).ready).toBe(true);
+    const { backend: other } = make(project);
+    const fresh = await other.reserve({ general: 1, search: 0 }, "after-loss");
+    await expect(old.dispatch(stale, { general: 1, search: 0 }, "videos", "stale", Date.now() + 5000)).rejects.toMatchObject({ code: "QUOTA_UNCERTAIN" });
+    await other.dispatch(fresh, { general: 1, search: 0 }, "videos", "fresh", Date.now() + 5000);
+    expect((await other.status()).ready).toBe(true);
+    expect((await old.status()).ready).toBe(true);
+  }, 15000);
+  it("recovers by itself after a Redis restart or a blocked ledger, without manual quota:recover", async () => {
+    const { backend, project } = make();
+    await backend.release(await backend.reserve({ general: 1, search: 0 }, "warm"));
+    const mongo = new MongoClient(mongoUrl); await mongo.connect();
+    try {
+      const days = mongo.db("youtube_quota_tests").collection<{ _id: string }>("quota_days");
+      const id = `${project}:${pacificDay().day}`;
+      await days.updateOne({ _id: id }, { $set: { runId: "previous-redis-process" } });
+      expect((await backend.status()).ready).toBe(true);
+      await days.updateOne({ _id: id }, { $set: { state: "blocked" } });
+      await backend.release(await backend.reserve({ general: 1, search: 0 }, "after-block"));
+      await days.updateOne({ _id: id }, { $set: { state: "recovering", leaseUntil: 0 } });
+      expect((await backend.status()).remaining).toEqual({ general: 8000, search: 80 });
+    } finally { await mongo.close(); }
   }, 15000);
   it("initialises a new daily ledger safely when two instances arrive together", async () => {
     const { backend: a, project } = make(); const { backend: b } = make(project);
@@ -60,15 +76,14 @@ describe.skipIf(process.env.RUN_QUOTA_INTEGRATION !== "1")("FR-8 real Redis AOF 
     expect((await b.status()).remaining).toEqual({ general: 2, search: 1 });
   }, 15000);
 
-  it("fails closed after lost Redis state and recovers conservative uncompleted reservations", async () => {
+  it("rebuilds lost Redis state from the journal, conservatively charging uncompleted reservations", async () => {
     const { backend, project } = make();
     const ticket = await backend.reserve({ general: 100, search: 2 }, "before-loss");
     await backend.dispatch(ticket, { general: 1, search: 0 }, "videos", "before-loss", Date.now() + 5000);
     const redis = createClient({ url: redisUrl }); redis.on("error", () => {}); await redis.connect();
     try { await redis.del(`${projectPrefix(project)}:quota:${pacificDay().day}`); } finally { redis.destroy(); }
-    await expect(backend.reserve({ general: 1, search: 0 }, "after-loss")).rejects.toMatchObject({ code: "QUOTA_UNCERTAIN" });
-    const recovered = await backend.recover();
-    expect(recovered).toMatchObject({ ready: true, remaining: { general: 7900, search: 78 } });
+    expect(await backend.status()).toMatchObject({ ready: true, remaining: { general: 7900, search: 78 } });
+    await expect(backend.release(ticket)).rejects.toMatchObject({ code: "QUOTA_UNCERTAIN" });
     const next = await backend.reserve({ general: 1, search: 0 }, "after-recovery");
     await backend.release(next);
     expect((await backend.status()).remaining).toEqual({ general: 7900, search: 78 });
