@@ -26,6 +26,9 @@ export const ErrorCode = {
   QUOTA_UNCERTAIN: "QUOTA_UNCERTAIN",
   RATE_LIMITED: "RATE_LIMITED",
   DEADLINE_EXCEEDED: "DEADLINE_EXCEEDED",
+  // FR-11 quiz
+  QUIZ_INVALID: "QUIZ_INVALID",
+  MATERIAL_EXPIRED: "MATERIAL_EXPIRED",
 } as const;
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
 
@@ -34,13 +37,16 @@ export class AppError extends Error {
   readonly reason?: string;
   readonly coverage?: Record<string, unknown>;
   readonly retryAfterMs?: number;
+  /** Structured, client-safe detail such as field-level validation errors (FR-11.3). */
+  readonly details?: unknown;
 
-  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string; retryAfterMs?: number; coverage?: Record<string, unknown> } = {}) {
+  constructor(readonly code: ErrorCode, message: string, opts: { reason?: string; retryAfterMs?: number; coverage?: Record<string, unknown>; details?: unknown } = {}) {
     super(message);
     this.name = "AppError";
     this.reason = opts.reason;
     this.coverage = opts.coverage;
     this.retryAfterMs = opts.retryAfterMs;
+    this.details = opts.details;
   }
 }
 

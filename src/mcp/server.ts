@@ -18,6 +18,9 @@ import type { TopicPathService } from "../services/topicPath.js";
 import { registerTopicPathTool } from "./tools/topicPath.js";
 import { registerComparisonTool } from "./tools/comparison.js";
 import { registerResourcesAndPrompts } from "./resources.js";
+import type { QuizService } from "../services/quiz.js";
+import { registerQuizTools } from "./tools/quiz.js";
+import { randomUUID } from "node:crypto";
 
 export const SERVER_NAME = "youtube-video-intelligence";
 export const SERVER_VERSION = "0.1.0";
@@ -77,6 +80,9 @@ export interface AccountFeatures {
   auth?: AuthService;
   playlists?: PlaylistService;
   quota?: { status(): Promise<unknown> };
+  quiz?: QuizService;
+  /** Owner of quizzes prepared while disconnected. Shared by all HTTP requests of this process (loopback only). */
+  quizSession?: string;
 }
 
 export function buildServer(discovery: DiscoveryService, channels?: ChannelDiscoveryService, recommendations?: RecommendationService, engagement?: EngagementService, account: AccountFeatures = {}): McpServer {
@@ -194,6 +200,7 @@ export function buildServer(discovery: DiscoveryService, channels?: ChannelDisco
   if (account.comparison) registerComparisonTool(server, account.comparison);
   if (account.auth) registerAccountTools(server, account.auth);
   if (account.playlists) registerPlaylistTools(server, account.playlists);
+  if (account.quiz) registerQuizTools(server, account.quiz, account.quizSession ?? randomUUID());
   registerResourcesAndPrompts(server, account);
 
   return server;

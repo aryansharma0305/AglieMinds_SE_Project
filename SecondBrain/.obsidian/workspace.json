@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "log.md",
+                "file": "projects/stage-11/stage-11-plan.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "log"
+              "title": "stage-11-plan"
             }
           }
         ]
@@ -190,12 +190,14 @@
   },
   "active": "e653ec65d64e893f",
   "lastOpenFiles": [
+    "projects/stage-1/stage-1-plan.md",
+    "projects/stage-10/stage-10-plan.md",
+    "log.md",
     "projects/stage-5-6/fr5-fr6-review.md",
     "projects/stage-5-6/fr5-fr6-review.md.tmp.614057.c57625c99a70",
     "projects/stage-5-6/stage-5-6-plan.md",
     "projects/stage-5-6/fr6-login-thoughts.md",
     "projects/stage-5-6/fr5-playlist-thoughts.md",
-    "projects/stage-1/stage-1-plan.md",
     "index.md.tmp.614057.3f4b6f5a834f",
     "projects/stage-5-6/fr5-playlist-thoughts.md.tmp.614057.36a138e3c177",
     "projects/stage-5-6/fr6-login-thoughts.md.tmp.614057.ad455e3aa430",
@@ -215,7 +217,6 @@
     "projects/stage-3/stage-3-plan.md",
     "projects/stage-3/fr3-review.md",
     "projects/stage-0/stage-0-discussion.md",
-    "log.md",
     "note-schema.md",
     "index.md",
     "resources/sdlc-requirements.md",
@@ -224,7 +225,6 @@
     "projects/stage-1/jos-samuel.md",
     "resources/srs-summary.md",
     "resources/note-schema.md",
-    "karan-mansuria.md",
-    "aryan-sharma.md"
+    "karan-mansuria.md"
   ]
 }

@@ -27,6 +27,8 @@ import { MemoryQuotaBackend } from "./quota/backend.js";
 import { PersistentQuotaBackend } from "./quota/persistentBackend.js";
 import { PlaylistService } from "./services/playlists.js";
 import { LocalWebServer } from "./web/localServer.js";
+import { QuizService } from "./services/quiz.js";
+import { randomUUID } from "node:crypto";
 
 // Resolve paths relative to the project root, not the MCP client's working directory.
 const ROOT = resolve(import.meta.dirname, "..");
@@ -75,7 +77,10 @@ async function main() {
   auth.onDisconnect(() => engagement.forgetAccount());
   const comparison = new ComparisonService(provider, scorer);
   const topicPaths = new TopicPathService(provider, scorer, env.SEARCH_PAGES_PER_CALL, env.PLAYLIST_REGION);
-  const features = { auth, playlists, quota, comparison, topicPaths };
+  // FR-11: quizzes from user-supplied text. Owned by the connected channel, else by this server's MCP session.
+  const quiz = new QuizService(provider, { currentChannelId: async () => (await auth.status()).channel?.channel_id ?? null });
+  auth.onDisconnect((channelId) => quiz.forgetChannel(channelId));
+  const features = { auth, playlists, quota, comparison, topicPaths, quiz, quizSession: randomUUID() };
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
