@@ -298,9 +298,10 @@ Day boundaries use Pacific midnight including daylight-saving changes. Status re
 authoritative balance; other applications using the project can spend quota outside this ledger.
 
 MongoDB records reservations and planned attempts before contacting YouTube. Redis admissions are atomic and
-persisted with AOF. Lost, restarted or uncertain accounting blocks live calls; it never resets counters silently.
-After restoring services, stop server instances, run `npm run quota:recover`, and restart them. Recovery fences old
-tickets and conservatively charges unresolved reservations using the journal. It can leave less usable budget for
+persisted with AOF. Lost, restarted or uncertain accounting never resets counters silently: the next live call
+rebuilds the ledger automatically once Redis and MongoDB are reachable (calls fail with `QUOTA_UNCERTAIN` only while
+they are not). Recovery fences old tickets and conservatively charges unresolved reservations using the journal, and
+only one instance rebuilds at a time. `npm run quota:recover` forces the same rebuild by hand. It can leave less usable budget for
 the day. Retain the persistent volumes; journal entries expire after seven days. The CI integration suite exercises
 real Redis/MongoDB without calling Google (`npm run test:quota:integration`).
 
@@ -478,6 +479,17 @@ On Windows use `uv venv .venv --python 3.12` then
 `uv pip install --python .venv/Scripts/python.exe -r worker/requirements.txt` (or the equivalent Python/pip commands).
 The worker and Python test script select the Windows/Linux virtual-environment path automatically;
 set `PYTHON_BIN` only for a custom path. In PowerShell use `npm.cmd` if execution policy blocks `npm.ps1`.
+
+### Docker (whole stack)
+
+```bash
+docker compose up --build -d   # MCP server + Redis + MongoDB -> http://127.0.0.1:4000/mcp
+```
+
+Keys and mode come from `.env`. The app container uses host networking (Linux) because live mode binds only to
+loopback and the OAuth redirect must reach `127.0.0.1`. Consent/approval pages are on `127.0.0.1:4001`; the browser is
+not opened automatically, so open the link the tool returns. Sign-in is kept in memory and lasts until the container
+restarts. Stop `npm run dev:http` and the `compose.quota.yml` stack first, since they use the same ports.
 
 ### Connecting an MCP client
 
