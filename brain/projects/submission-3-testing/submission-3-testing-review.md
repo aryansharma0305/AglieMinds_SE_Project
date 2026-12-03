@@ -27,3 +27,13 @@ AI assistance covered audit, test additions, skill drafting/evaluation and docum
 ## Independent review outcome
 
 An independent read-only reviewer inspected tests, source/schema references, reports, raw skill traces and final results: no critical or important findings. Three minor reporting inconsistencies were corrected: final-status wording/checklists, a provider-versus-worker failure claim, and explicit worker-version/validator evidence. [Review and resolutions](../../../DOCS/testing-results/review.md). Human team review remains pending.
+
+## Follow-up: brain-ingest (2026-12-03)
+
+Added the missing [brain-ingest skill](../../../skills/brain/brain-ingest/SKILL.md) to complete the intake → refine → query workflow. It follows the current brain schema, cites the existing distilled practices, and links new material to completed feature plans, reviews and ADRs. This is a follow-up to the testing submission, not a new implementation stage or a backdated research exercise.
+
+An independent control placed a new source in resources and stopped on secret-like input; it already handled an unchanged duplicate correctly. With the skill, an independent agent actually performed the three cases in a copy of the current project: sourced inbox draft, duplicate reuse, and useful cleaned capture with two redactions. All three cases and 19 parent artifact checks passed. Earlier stage notes and source documents were preserved. [Inputs, outputs and results](../../../skills/brain/brain-ingest/evals/evals.md).
+
+The first evaluation copy omitted files linked by the existing brain, causing structural failures. The copy and setup instructions were corrected; the final fixture check passed with only the expected inbox/resources warnings. The user repository check passed with zero errors and its existing resources warning. Skill validation passed. No application code, existing runtime test result, old stage authorship or historical date was changed.
+
+Independent review found no blocking issues. One minor correction makes future evaluation runs record their actual date and writer; the tested skill content did not change.

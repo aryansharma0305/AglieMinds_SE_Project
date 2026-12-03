@@ -1,0 +1,4 @@
+warning  brain/resources/ does not exist (no notes there)
+warning  brain/inbox/adr-0009-durable-playlist-handoff.md: still in the inbox
+warning  brain/inbox/playlist-recovery-secret-handoff.md: still in the inbox
+38 notes, 9 ADRs, 5 skills: 0 errors, 3 warnings

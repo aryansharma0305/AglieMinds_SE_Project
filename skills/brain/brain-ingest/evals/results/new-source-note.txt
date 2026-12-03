@@ -1,0 +1,34 @@
+---
+id: adr-0009-durable-playlist-handoff
+title: ADR-0009 durable playlist records handoff
+author: Codex (AI-assisted)
+date: 2026-12-03
+tags: [playlist, persistence, recovery]
+requirements: [FR-5.8, FR-5.11, FR-6.5, NFR-REL-01, NFR-REL-02, NFR-SEC-01, NFR-SEC-02, NFR-SEC-05]
+sources: ["DOCS/adr/0009-durable-playlist-records.md"]
+status: draft
+---
+# ADR-0009 durable playlist records handoff
+
+**Summary:** ADR-0009 records the accepted and implemented move of live playlist records to MongoDB, with explicit recovery after restart. Fixture storage remains in memory. This is a handoff of completed implementation, not a new implementation plan.
+
+## Source
+[ADR-0009: Playlist records in MongoDB, with explicit recovery after a restart](../../DOCS/adr/0009-durable-playlist-records.md). Source author: not stated. Decided and recorded: 2026-12-03. Ingested by Codex (AI-assisted) on 2026-12-03. No source values required redaction.
+
+## Supported claims
+- Context: the previous in-memory operation record could be lost on restart; YouTube insert calls lack idempotency keys, making unknown responses unsafe to retry.
+- Decision: live mode uses `MongoPlaylistStore` and fixture mode uses `MemoryPlaylistStore` behind `PlaylistStore`. Atomic single-document version-checked changes and a unique channel/creation-key index enforce one operation per key; approval consumption happens once.
+- Decision: operations are saved before and after writes, with `pending_write` and a 60-second lease. Expired unfinished operations become failed, partial or uncertain; recovery first reads the playlist and requires fresh approval. The server never automatically continues them.
+- Decision: page and CSRF tokens are SHA-256 hashes. Operations are retained for seven days by project choice; previews and approvals expire after ten minutes. Quiz and engagement material remain in memory.
+- Alternatives considered: no silent fallback to memory on MongoDB outage; tools return `SERVICE_UNAVAILABLE`.
+- Consequences: the ADR claims creation-key reuse survives restart and multiple server processes. It describes common memory/MongoDB recovery tests, but does not provide execution results. Local disk retention and up to 60-second crash detection are tradeoffs; a lost playlist-create response requires the user to check YouTube because title lookup is unsafe.
+
+## Uncertainties
+- Source acceptance/implementation status does not establish test execution. [[nfr-fixes-review]] explicitly says the new tests, smoke, MongoDB integration and 60-minute load tests had not run; this intake runs only the structural brain checker.
+- [ADR-0007](../../DOCS/adr/0007-in-memory-workflow-state.md) and [[stage-5-6-plan]] describe the older in-memory design. ADR-0009 supersedes playlist storage decisions; their historical text is preserved. No source author, Issue or PR is stated.
+
+## Related notes
+[[stage-5-6-plan]], [[nfr-fixes-review]], [[engineering-workflow]], [[testing-and-verification]]. Requirement IDs above are explicitly listed by ADR-0009. Overlap with the general NFR review should be considered during refinement; its ADR link alone was not a source-specific intake summary.
+
+## Next step
+brain-refine decides PARA placement; brain-query can answer from this sourced note. Leave the implementation and historical plans/reviews intact; draft intake remains available for PR review.

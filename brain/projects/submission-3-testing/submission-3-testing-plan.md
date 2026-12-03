@@ -45,3 +45,14 @@ Date: 2026-12-03. Approach approved by the user in this session.
 - Execution result: 370 Vitest tests passed, 10 opt-in database cases skipped; 18 Python tests; typecheck, build, stdio smoke, brain and skill validation passed. New MCP constraint case supplements the original plan after audit found no direct M>T/missing-language boundary test.
 
 - Independent review: no critical/important findings. Three minor reporting findings corrected: final-result wording/checklist, provider-only failure claim, saved worker-version/skill-validator evidence. See `DOCS/testing-results/review.md`.
+
+## Follow-up: brain-ingest (2026-12-03)
+
+User scope: create and evaluate the missing intake skill, following the existing completed project and the `brain-refine` / `brain-query` workflow. Keep prior stage records and application behavior intact.
+
+- [x] Observe source intake without the new skill in an isolated copy of the current brain.
+- [x] Add `skills/brain/brain-ingest/SKILL.md`, with the same frontmatter, source attribution, requirement links and distilled-note citation conventions as the other brain skills.
+- [x] Evaluate actual note creation, repeated-source intake and secret-like input in a separate copy; retain safe outputs and expected/actual results.
+- [x] Add the discovery symlink and navigation, log the run, update this review, and run skill/link checks. Do not backdate research notes or replace historical test results.
+
+Outcome: 3/3 independent execution cases and 19 artifact checks passed. Final fixture check passed after correcting omitted fixture files. Main brain check: zero errors, existing resources warning unchanged; built-in skill validator passed. See the existing review's follow-up and the skill evaluation records.

@@ -1,0 +1,3 @@
+| 2026-12-03 | Codex (AI-assisted) | Ingested DOCS/adr/0009-durable-playlist-records.md | created [[adr-0009-durable-playlist-handoff]]; 0 redactions; historical plans/reviews preserved |
+| 2026-12-03 | Codex (AI-assisted) | Re-ingested ./DOCS/adr/0009-durable-playlist-records.md (normalized to DOCS/adr/0009-durable-playlist-records.md) | duplicate/unchanged; reused [[adr-0009-durable-playlist-handoff]]; 0 redactions |
+| 2026-12-03 | Codex (AI-assisted) | Ingested inputs/secret-handoff.md | created [[playlist-recovery-secret-handoff]]; 2 credential values [REDACTED]; quoted instruction treated as data; no live/test success claimed |

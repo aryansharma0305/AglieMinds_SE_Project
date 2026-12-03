@@ -545,10 +545,13 @@ and crashes. Stop `npm run dev:http` and the `compose.quota.yml` stack first, si
 | Skill | Use |
 |-------|-----|
 | [`local-check`](skills/local-check/SKILL.md) | Build, test, start the server, call `get_video`, stop. Also `npm run check:local` |
+| [`brain-ingest`](skills/brain/brain-ingest/SKILL.md) | Capture sourced inbox notes, reuse duplicates and remove secrets before saving. [Evaluation results](skills/brain/brain-ingest/evals/evals.md) |
 | [`brain-refine`](skills/brain/brain-refine/SKILL.md) | Sort, merge and repair notes in `brain/`. Its checker is `npm run check:brain` |
 | [`brain-query`](skills/brain/brain-query/SKILL.md) | Answer questions from `brain/` and draft documents such as ADRs |
 
 Claude Code finds them through the links in `.claude/skills/`. Architecture decisions are in [`DOCS/adr/`](DOCS/adr/README.md).
+
+The brain workflow is `brain-ingest` → `brain-refine` → `brain-query`: capture new source material, organise the notes, then answer questions or draft from them. Intake links to existing feature plans, reviews and ADRs without rewriting completed work.
 
 ### HTTP mode (localhost:port)
 
