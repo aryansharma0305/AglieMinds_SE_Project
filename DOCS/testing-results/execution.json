@@ -1,0 +1,131 @@
+{
+  "date_local": "2026-12-03",
+  "timezone": "Asia/Kolkata",
+  "base_commit": "57a49ba110a10fce5b2d910a0b46108102e54b57",
+  "branch": "feature/submission-3-testing",
+  "environment": {
+    "os": "Darwin",
+    "node": "v24.11.0",
+    "worker_python": "Python 3.14.0",
+    "youtube_provider": "fixture",
+    "worker_dependencies": "worker/requirements.txt",
+    "worker_versions": {
+      "preprocess": "pre-1.0",
+      "scoring": "tfidf-cosine-1.0",
+      "profile_scoring": "equal-source-tfidf-cosine-1.0",
+      "sklearn": "1.9.1",
+      "comparison_scoring": "two-source-tfidf-cosine-1.0",
+      "topic_graph": "joint-topic-tfidf-cosine-1.0"
+    }
+  },
+  "baseline": {
+    "vitest_passed": 360,
+    "vitest_skipped": 10,
+    "python_passed": 18,
+    "sandbox_loopback_failure_resolved_by_execution_permission": true
+  },
+  "checks": [
+    {
+      "check": "typecheck",
+      "command": "npm run typecheck",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:26.265322+00:00",
+      "duration_seconds": 0.71
+    },
+    {
+      "check": "build",
+      "command": "npm run build",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:26.975620+00:00",
+      "duration_seconds": 1.101
+    },
+    {
+      "check": "vitest",
+      "command": "npm test -- --reporter=json --outputFile=/private/tmp/youtube-stage3-final.json",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:28.077145+00:00",
+      "duration_seconds": 7.64
+    },
+    {
+      "check": "python",
+      "command": "npm run test:py",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:35.720179+00:00",
+      "duration_seconds": 1.527
+    },
+    {
+      "check": "smoke",
+      "command": "npm run smoke",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:37.247443+00:00",
+      "duration_seconds": 4.014
+    },
+    {
+      "check": "brain",
+      "command": "npm run check:brain",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:41.261918+00:00",
+      "duration_seconds": 0.224
+    },
+    {
+      "check": "diff",
+      "command": "git diff --check",
+      "exit_code": 0,
+      "status": "PASS",
+      "started_at": "2026-12-03T15:07:41.486230+00:00",
+      "duration_seconds": 0.084
+    },
+    {
+      "check": "skill-frontmatter",
+      "command": "PYTHONPATH=<temporary YAML dependency> .venv/bin/python <skill-creator>/scripts/quick_validate.py skills/video-to-playlist",
+      "exit_code": 0,
+      "status": "PASS",
+      "output": "Skill is valid!",
+      "note": "First attempt lacked PyYAML; parser installed into temporary directory only, then validator passed."
+    },
+    {
+      "check": "submission-links",
+      "command": "Local Markdown target existence check over 10 submission/navigation documents",
+      "exit_code": 0,
+      "status": "PASS",
+      "output": "0 broken local links; raw simulation transcripts contain placeholder response templates and are not navigation documents."
+    }
+  ],
+  "python_tests_passed": 18,
+  "skill": {
+    "version": "1.0.0",
+    "sha256": "51ea98857050fcb6aafde226484eb1f3140d56a799dfe2273795b4ea84536aa7",
+    "decision_cases_passed": 7,
+    "decision_cases_total": 7,
+    "evaluation_type": "independent supplied-response tabletop; not MCP execution"
+  },
+  "not_run": [
+    {
+      "check": "persistent Redis/MongoDB integration",
+      "cases": 10,
+      "reason": "Docker daemon socket unavailable"
+    },
+    {
+      "check": "live Google/YouTube demonstration",
+      "reason": "Not performed; fixture execution only"
+    },
+    {
+      "check": "remote CI and human PR review",
+      "reason": "Local branch handoff; not pushed"
+    }
+  ],
+  "independent_review": {
+    "critical": 0,
+    "important": 0,
+    "minor": 3,
+    "minor_resolved": 3,
+    "evidence": "review.md",
+    "type": "read-only independent agent review; no human sign-off"
+  }
+}

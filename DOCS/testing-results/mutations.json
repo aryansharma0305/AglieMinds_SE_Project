@@ -1,0 +1,12 @@
+[
+  {
+    "mutation": "candidate-cap",
+    "exit_code": 1,
+    "detected": true
+  },
+  {
+    "mutation": "language-filter",
+    "exit_code": 1,
+    "detected": true
+  }
+]

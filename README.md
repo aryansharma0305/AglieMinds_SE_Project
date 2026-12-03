@@ -2,6 +2,16 @@
 
 An AI-powered MCP server that helps users discover, analyse, and curate educational YouTube content using the official **YouTube Data API v3**.
 
+## Project Submission 3 (testing)
+
+- [Testing plan, cases and execution results](DOCS/testing.md)
+- [Requirements traceability](DOCS/traceability.md) and [defect/regression log](DOCS/defects.md)
+- [Automated test inventory](tests/README.md)
+- [Video-to-playlist Agent Skill](skills/video-to-playlist/SKILL.md) and [seven-case evaluation results](skills/video-to-playlist/evals/results.md)
+- [SDLC plan](brain/projects/submission-3-testing/submission-3-testing-plan.md) and [Stage 3 review](brain/projects/submission-3-testing/submission-3-testing-review.md)
+
+The course names its documentation directory `docs/`; this project retains its existing `DOCS/` convention. Run `YOUTUBE_PROVIDER=fixture npm test`, `npm run test:py`, `npm run smoke`, and `npm run check:brain` locally; the report records prerequisites, actual results and intentionally skipped infrastructure checks.
+
 ## Features
 
 - **Similar Videos:** Discover videos based on content similarity.

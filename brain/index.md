@@ -6,7 +6,11 @@ Our notes for the YouTube Video Intelligence MCP Server (Aryan, Jos, Karan). Sta
 
 Review note: [[submission-2-design-review]] · Decisions: [ADRs](../DOCS/adr/README.md) · [Design document](../DOCS/Agile_Minds_Design_Document.pdf)
 
-## Stage notes
+## Submission 3 (testing)
+
+Plan: [[submission-3-testing-plan]] · Review: [[submission-3-testing-review]] · [Testing report](../DOCS/testing.md) · [Defects](../DOCS/defects.md) · [Traceability](../DOCS/traceability.md) · [Video-to-playlist skill](../skills/video-to-playlist/SKILL.md)
+
+## Feature stage notes
 
 These stages follow the FR numbers, not the course submissions.
 

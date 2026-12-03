@@ -1,0 +1,154 @@
+{
+  "command": "YOUTUBE_PROVIDER=fixture npm test",
+  "total": 380,
+  "passed": 370,
+  "failed": 0,
+  "skipped": 10,
+  "success": true,
+  "files": [
+    {
+      "file": "tests/account-provider.test.ts",
+      "assertions": {
+        "passed": 11
+      }
+    },
+    {
+      "file": "tests/auth.test.ts",
+      "assertions": {
+        "passed": 23
+      }
+    },
+    {
+      "file": "tests/channels-mcp.test.ts",
+      "assertions": {
+        "passed": 13
+      }
+    },
+    {
+      "file": "tests/channels.test.ts",
+      "assertions": {
+        "passed": 54
+      }
+    },
+    {
+      "file": "tests/comparison-http.test.ts",
+      "assertions": {
+        "passed": 1
+      }
+    },
+    {
+      "file": "tests/comparison-mcp.test.ts",
+      "assertions": {
+        "passed": 9
+      }
+    },
+    {
+      "file": "tests/comparison-provider.test.ts",
+      "assertions": {
+        "passed": 6
+      }
+    },
+    {
+      "file": "tests/comparison.test.ts",
+      "assertions": {
+        "passed": 27
+      }
+    },
+    {
+      "file": "tests/discovery.test.ts",
+      "assertions": {
+        "passed": 8
+      }
+    },
+    {
+      "file": "tests/engagement.test.ts",
+      "assertions": {
+        "passed": 7
+      }
+    },
+    {
+      "file": "tests/fr7.test.ts",
+      "assertions": {
+        "passed": 6
+      }
+    },
+    {
+      "file": "tests/playlists-mcp.test.ts",
+      "assertions": {
+        "passed": 9
+      }
+    },
+    {
+      "file": "tests/playlists.test.ts",
+      "assertions": {
+        "passed": 30
+      }
+    },
+    {
+      "file": "tests/quiz-mcp.test.ts",
+      "assertions": {
+        "passed": 5
+      }
+    },
+    {
+      "file": "tests/quiz.test.ts",
+      "assertions": {
+        "passed": 20
+      }
+    },
+    {
+      "file": "tests/quota.integration.test.ts",
+      "assertions": {
+        "skipped": 10
+      }
+    },
+    {
+      "file": "tests/quota.test.ts",
+      "assertions": {
+        "passed": 12
+      }
+    },
+    {
+      "file": "tests/recommendations-mcp.test.ts",
+      "assertions": {
+        "passed": 19
+      }
+    },
+    {
+      "file": "tests/recommendations.test.ts",
+      "assertions": {
+        "passed": 24
+      }
+    },
+    {
+      "file": "tests/topic-path-http.test.ts",
+      "assertions": {
+        "passed": 1
+      }
+    },
+    {
+      "file": "tests/topic-path-mcp.test.ts",
+      "assertions": {
+        "passed": 8
+      }
+    },
+    {
+      "file": "tests/topic-path-playlists.test.ts",
+      "assertions": {
+        "passed": 17
+      }
+    },
+    {
+      "file": "tests/topic-path.test.ts",
+      "assertions": {
+        "passed": 37
+      }
+    },
+    {
+      "file": "tests/unit.test.ts",
+      "assertions": {
+        "passed": 23
+      }
+    }
+  ]
+}
