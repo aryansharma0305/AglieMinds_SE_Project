@@ -5,7 +5,7 @@ author: Aryan Sharma (AI-assisted)
 date: 2026-12-03
 tags: [process, github, brain]
 requirements: [SDLC-01, SDLC-02, SDLC-04, SDLC-08, BR-08]
-sources: ["[[stage-1-plan]]", "[[our-approach]]", "[[log]]", ".github/workflows/ci.yml"]
+sources: ["[[stage-1-plan]]", "[[our-approach]]", "[[log]]", "[[submission-3-testing-review]]", ".github/workflows/ci.yml"]
 status: draft
 ---
 # How we work day to day
@@ -38,5 +38,5 @@ Major choices are recorded in [DOCS/adr](../../DOCS/adr/README.md). The course t
 
 ## Open questions
 - `brain-ingest`, `AGENTS.md` and the 10 research notes were Stage 1 items in [[stage-1-plan]] and are still not in the repository.
-- CI does not check skills or brain notes yet (SDLC-05). The checker exists (`npm run check:brain`) but is only run by hand.
+- CI now runs `npm run check:brain` for skill structure and brain/ADR links. Submission 3 adds the video-to-playlist skill with separate decision evaluations; agent behavior still needs evaluation beyond structural CI checks ([[submission-3-testing-review]]).
 - SDLC-04 asks for an Issue per change. Our PRs have no linked Issues so far.

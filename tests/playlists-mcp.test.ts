@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { request } from "node:http";
 import { resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -80,6 +80,26 @@ describe("FR-5 and FR-6 through MCP and the local pages", () => {
     expect(body(await call("get_account_status")).data).toMatchObject({ connected: false, write_ready: false });
     const r = await call("propose_playlist", { topic: "python", total_duration_seconds: 3600, max_video_duration_seconds: 1200, language: "en" });
     expect(body(r).error.code).toBe("AUTH_REQUIRED");
+  });
+
+  it("rejects missing language, invalid bounds and M>T through MCP before any provider lookup (FR-5.1, AT-06)", async () => {
+    const search = vi.spyOn(provider, "searchVideos");
+    const reads = vi.spyOn(provider, "videosList");
+    const valid = { topic: "python", total_duration_seconds: 7200, max_video_duration_seconds: 1200, language: "en" };
+    try {
+      const { language: _language, ...missingLanguage } = valid;
+      for (const args of [missingLanguage, { ...valid, total_duration_seconds: 0 }, { ...valid, total_duration_seconds: 86401 },
+        { ...valid, max_video_duration_seconds: 0 }, { ...valid, max_video_duration_seconds: 86401 },
+        { ...valid, min_total_duration_seconds: 7201 }, { ...valid, max_items: 0 }, { ...valid, max_items: 26 },
+        { ...valid, max_items: 1.5 }, { ...valid, approved: true }]) {
+        const result = await call("propose_playlist", args);
+        expect(result.isError).toBe(true);
+        expect(JSON.stringify(result.content)).toMatch(/Input validation error/);
+      }
+      expect(search).not.toHaveBeenCalled();
+      expect(reads).not.toHaveBeenCalled();
+      expect(writer.writes).toBe(0);
+    } finally { search.mockRestore(); reads.mockRestore(); }
   });
 
   it("connects through the consent page and the loopback callback", async () => {

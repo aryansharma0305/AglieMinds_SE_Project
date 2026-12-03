@@ -5,7 +5,7 @@ author: Aryan Sharma (AI-assisted)
 date: 2026-12-03
 tags: [testing, fixtures, ci, local-check]
 requirements: [DC-04, SK-09, SK-10, TQ-1, TQ-5, TQ-7]
-sources: ["[[tech-stack]]", "[[stage-1-plan]]", "[[fr5-fr6-review]]", "[[fr7-fr8-review]]", "[[fr10-review]]", "[[fr11-review]]", "package.json", "scripts/smoke.ts", ".github/workflows/ci.yml"]
+sources: ["[[tech-stack]]", "[[stage-1-plan]]", "[[fr5-fr6-review]]", "[[fr7-fr8-review]]", "[[fr10-review]]", "[[fr11-review]]", "[[submission-3-testing-review]]", "package.json", "scripts/smoke.ts", ".github/workflows/ci.yml"]
 status: draft
 ---
 # How we check that the project works
@@ -33,5 +33,7 @@ A developer's `.env` can say `live`. Any check that should be offline must set `
 - Report skipped checks as skipped. The container tests were skipped on machines without Docker and the review notes say so ([[fr9-review]], [[fr10-review]]).
 
 ## Open questions
+
+Submission 3 consolidates the test plan, execution evidence, defect regressions and skill evaluations in [DOCS/testing.md](../../DOCS/testing.md), with a review in [[submission-3-testing-review]]. It preserves existing tests and adds only audited gaps. Skill tabletop decisions are distinct from automated server execution.
 - No review note records a check against a real Google account yet ([[fr7-fr8-review]]).
 - The answers in the TQ-9 quiz fixture still need a human review ([[fr11-review]]).

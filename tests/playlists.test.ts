@@ -110,12 +110,12 @@ it("checks the write guard after async token retrieval before dispatching the re
 });
 
 describe("FR-5.1 to 5.5 proposals", () => {
-  it("fits every limit, keeps only eligible videos and orders by similarity (AT-05)", async () => {
+  it.each([3600, 7200])("fits every limit at T=%i, keeps only eligible videos and orders by similarity (AT-05)", async (total) => {
     const s = setup();
-    const out = await s.svc.propose(s.ctx(), PYTHON);
+    const out = await s.svc.propose(s.ctx(), { ...PYTHON, total_duration_seconds: total });
     const p = out.data.proposal;
     expect(p.items.length).toBeGreaterThan(0);
-    expect(p.total_duration_seconds).toBeLessThanOrEqual(3600);
+    expect(p.total_duration_seconds).toBeLessThanOrEqual(total);
     expect(p.items.every((i) => i.duration_seconds > 0 && i.duration_seconds <= 1200)).toBe(true);
     const ids = p.items.map((i) => i.video_id);
     // vid017 unknown language, vid018 live, vid019 too long, vid022 Spanish, vid023 unknown duration, vid020 private.
@@ -127,7 +127,7 @@ describe("FR-5.1 to 5.5 proposals", () => {
       const [a, b] = [p.items[i - 1]!, p.items[i]!];
       expect(a.score > b.score || (a.score === b.score && a.video_id < b.video_id)).toBe(true);
     }
-    expect(p).toMatchObject({ privacy: "private", revision: 1, kind: "create", remaining_seconds: 3600 - p.total_duration_seconds });
+    expect(p).toMatchObject({ privacy: "private", revision: 1, kind: "create", remaining_seconds: total - p.total_duration_seconds });
     expect(s.writer.writes).toBe(0);
   });
 

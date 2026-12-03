@@ -20,3 +20,4 @@
 | 2026-11-29 | Aryan | Wrote my FR-11 quiz plan | [[stage-11-plan]] |
 | 2026-11-29 | Aryan (AI-assisted) | Added FR-11 quiz from [[stage-11-plan]] | [[fr11-review]]: 360 TypeScript tests, Python tests, typecheck, build and offline smoke passed; TQ-9 fixture human review pending |
 | 2026-12-03 | Aryan (AI-assisted) | Renamed the vault to `brain/`, moved stage 0 to the archive, fixed broken links, wrote eight ADRs in `DOCS/adr/`, and added the brain-refine, brain-query and local-check skills | [[engineering-workflow]], [[testing-and-verification]], [[submission-2-design-review]] |
+| 2026-12-03 | Karan Mansuria (AI-assisted) | Audited existing tests before adding gaps; prepared Project 1 testing submission and product skill | [[submission-3-testing-plan]], [[submission-3-testing-review]]; reports, regressions and skill decision evaluations linked; live/human review and Docker checks reported separately |
