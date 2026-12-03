@@ -16,6 +16,8 @@
     "test:py": "node scripts/test-python.mjs",
     "test": "vitest run",
     "smoke": "tsx scripts/smoke.ts",
+    "check:brain": "node skills/brain/brain-refine/scripts/check-brain.mjs",
+    "check:local": "node skills/local-check/scripts/local-check.mjs",
     "quota:recover": "tsx src/quota/recover.ts",
     "test:quota:integration": "node scripts/test-quota-integration.mjs"
   },
