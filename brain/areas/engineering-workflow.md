@@ -34,9 +34,9 @@ status: draft
 Major choices are recorded in [DOCS/adr](../../DOCS/adr/README.md). The course text says `docs/adr/`, and we keep all documents in `DOCS/`.
 
 ## Skills
-`brain-refine` sorts and repairs the vault, `brain-query` answers from it and drafts ADRs, and `local-check` checks that the project works on a machine.
+`brain-ingest` captures new source material as a sourced inbox draft, detects repeated sources and removes secrets before saving. It links the existing plans, reviews and decisions. `brain-refine` then sorts and repairs the vault; `brain-query` answers from it and drafts ADRs. `local-check` checks that the project works on a machine. The intake skill and evaluations were added as a [[submission-3-testing-review]] follow-up, without rewriting the earlier feature-stage records.
 
 ## Open questions
-- `brain-ingest`, `AGENTS.md` and the 10 research notes were Stage 1 items in [[stage-1-plan]] and are still not in the repository.
+- The original Stage 1 checklist remains in [[stage-1-plan]] as a historical record. Adding `brain-ingest` later does not backdate research or change earlier review results.
 - CI now runs `npm run check:brain` for skill structure and brain/ADR links. Submission 3 adds the video-to-playlist skill with separate decision evaluations; agent behavior still needs evaluation beyond structural CI checks ([[submission-3-testing-review]]).
 - SDLC-04 asks for an Issue per change. Our PRs have no linked Issues so far.

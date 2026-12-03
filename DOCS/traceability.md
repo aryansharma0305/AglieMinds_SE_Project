@@ -82,7 +82,7 @@ Implementation: [playlists](../src/services/playlists.ts), [store](../src/servic
 
 | Requirement | Evidence/status |
 | --- | --- |
-| SK-01/02 (product skill subset) | [SKILL.md](../skills/video-to-playlist/SKILL.md), name/description and matching folder; brain citation; [CI](../.github/workflows/ci.yml) structural check. Human PR review pending. Older brain-ingest skill remains missing. |
+| SK-01/02 (product skill subset) | [SKILL.md](../skills/video-to-playlist/SKILL.md), name/description and matching folder; brain citation; [CI](../.github/workflows/ci.yml) structural check. Human PR review pending. The later [brain-ingest follow-up](../skills/brain/brain-ingest/evals/evals.md) adds sourced intake and its evaluations; original Stage 1 research is not backdated. |
 | SK-11 | [E01 trace](../skills/video-to-playlist/evals/results.md): metadata→similarity→proposal→local approval→create; actual server enforcement tested separately. |
 | SK-12 | E01/E06: linked title/description basis, missing tags/full-video evidence disclosed; no scraping. |
 | SK-13 | E01/E02/E04/E05/E07: count, time, channels, constraints, actual failure/partial states. |

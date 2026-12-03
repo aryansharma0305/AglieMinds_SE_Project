@@ -1,0 +1,36 @@
+---
+id: durable-playlist-records-handoff
+title: ADR-0009 durable playlist records handoff
+author: Codex (AI-assisted)
+date: 2026-12-03
+tags: [handoff, playlists, durability, adr]
+requirements: [FR-5.8, FR-5.11, FR-6.5, NFR-REL-01, NFR-REL-02, NFR-SEC-01, NFR-SEC-02, NFR-SEC-05]
+sources: ["DOCS/adr/0009-durable-playlist-records.md", "[[nfr-fixes-review]]", "src/index.ts", "src/services/playlistStore.ts", "src/services/mongoPlaylistStore.ts", "src/services/playlists.ts"]
+status: draft
+---
+# ADR-0009 durable playlist records handoff
+
+**Summary:** ADR-0009 records the implemented move of live playlist proposals, approvals and operations to MongoDB, with explicit recovery after a restart and fresh approval before further writes.
+
+## Source and implementation
+
+Primary source: [ADR-0009](../../DOCS/adr/0009-durable-playlist-records.md), accepted and implemented, decided and recorded 2026-12-03. This is a handoff for completed implementation, not a new implementation plan. Captured by Codex (AI-assisted) on 2026-12-03.
+
+- Live mode selects `MongoPlaylistStore`; fixture mode selects `MemoryPlaylistStore` ([composition root](../../src/index.ts)). MongoDB failure returns `SERVICE_UNAVAILABLE`; there is no silent memory fallback ([Mongo store](../../src/services/mongoPlaylistStore.ts)).
+- Atomic document updates, channel scoping, a unique channel/creation-key index, one-time approval consumption and operation version checks protect the records. Every YouTube write is bracketed by persisted operation state including `pending_write` ([store](../../src/services/mongoPlaylistStore.ts), [playlist service](../../src/services/playlists.ts)).
+- A 60-second operation lease distinguishes an active writer from an abandoned one. Expired unfinished operations settle to failed, partial or uncertain; they do not continue automatically. Recovery reads the playlist and requires new approval ([playlist service](../../src/services/playlists.ts)).
+- ADR-0009 specifies hashed page and CSRF tokens, 10-minute previews and approvals, and 7-day operation retention. Seven days is a project choice, not an SRS duration. Quiz material and engagement snapshots remain in memory as ADR-0007 decided.
+
+## Operational limits
+
+Per ADR-0009, recent previews and operations now reside on disk in the local MongoDB volume. A crash can delay an outcome for up to 60 seconds. If the response to playlist creation is lost, the user must inspect YouTube; the server cannot safely identify that playlist by title. Repeating a creation key reuses its retained operation record; retention is finite.
+
+## Verification and open questions
+
+[[nfr-fixes-review]] reports typecheck, build and dependency audits passed. It explicitly says the new and changed tests, smoke, MongoDB integration cases and 60-minute load test had not run. This intake does not establish new runtime results or human approval. The ADR's statement that recovery tests cover memory and MongoDB describes test coverage, not evidence that those tests passed.
+
+The source claims were checked against the listed code for store selection, retention, version updates and abandoned-operation settling. `npm run check:brain` could not run in this isolated copy because `package.json` is absent. Runtime tests were not run.
+
+## Historical context
+
+The older [[stage-5-6-plan]], [[fr5-fr6-review]] and [ADR-0007](../../DOCS/adr/0007-in-memory-workflow-state.md) preserve the original in-memory design. ADR-0009 supersedes that storage decision for playlist records in live mode; those historical records are preserved. [[nfr-fixes-review]] describes the later change and its pending checks. This handoff remains draft pending member review.

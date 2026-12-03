@@ -54,6 +54,10 @@ FR-11 checks and results: [[fr11-review]].
 
 NFR fixes after Submission 3, and what still has to be run: [[nfr-fixes-review]].
 
+## Brain workflow
+
+[brain-ingest](../skills/brain/brain-ingest/SKILL.md) captures sourced, cleaned drafts in the inbox. [brain-refine](../skills/brain/brain-refine/SKILL.md) organises them; [brain-query](../skills/brain/brain-query/SKILL.md) uses the linked notes to answer questions and draft documents. New material connects to the existing feature notes and ADRs. Intake evaluation results are part of the [[submission-3-testing-review]] follow-up.
+
 ## Folders
 
 PARA: `inbox` for new notes, `projects` for stage work, `areas` for ongoing work, `resources` for reference notes, `archive` for finished or replaced ones. Details are in [[engineering-workflow]]. Every run gets a line in [[log]].
