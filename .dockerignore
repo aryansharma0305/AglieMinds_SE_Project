@@ -6,6 +6,7 @@ node_modules
 dist
 .venv
 coverage
+logs
 tests
 scripts
 docs

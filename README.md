@@ -272,7 +272,19 @@ offline stand-in for Google runs the same flow, so no account is needed.
    playlist and previews only the missing approved items; after a new approval, `resume_playlist` adds them
    without duplicating anything.
 
-Current limits: proposals, approvals and operations are kept in memory; only quota accounting is durable.
+**After a restart (NFR-REL-01, NFR-REL-02).** Live mode saves previews, approvals and operations in MongoDB
+(`playlist_proposals`, `playlist_approvals`, `playlist_operations`), always scoped to the owning channel. Fixture mode
+keeps them in memory. Progress is saved before and after every YouTube write. A server that stopped part way leaves an
+operation that is reported, at most 60 seconds later, as `failed` (nothing was written), `partial` or `uncertain`, and
+it is never continued silently: `propose_playlist_resume` reads the playlist first and needs a new approval. Repeating
+the same `idempotency_key` returns the same operation. If it is unknown whether the playlist itself was created, check
+YouTube before trying again. If MongoDB is unreachable, playlist tools fail with `SERVICE_UNAVAILABLE`.
+
+Previews and approvals cannot be used after 10 minutes and are deleted about an hour later; operations, with their
+preview, are deleted **7 days** after the last create or resume. Disconnecting deletes the account's records. If the
+database is down at that moment, `local_data_deleted` is false and deletion is retried before the next account request.
+Page and CSRF tokens are stored only as SHA-256 hashes; OAuth tokens are never stored in MongoDB.
+
 Set `PLAYLIST_REGION` (e.g. `IN`) so region-restricted videos can be checked.
 
 ### Tool contracts and resources (FR-7)
@@ -280,7 +292,17 @@ Set `PLAYLIST_REGION` (e.g. `IN`) so region-restricted videos can be checked.
 Tools reject unknown fields, malformed references and out-of-range inputs. Topics are limited to 500 characters.
 Descriptions and annotations distinguish reads, previews and writes; only the local user approval page can approve
 a playlist revision. Proposal/operation references are checked locally against the connected account and disappear
-on disconnect. Provider metadata is untrusted data. Logs go to stderr, leaving stdio for MCP messages.
+on disconnect. Provider metadata is untrusted data.
+
+**HTTP sessions.** Each client gets its own MCP session (`Mcp-Session-Id`), which ends on `DELETE /mcp`, after 30 idle
+minutes or when the server stops. At most 100 exist; a new one replaces the one unused for longest. Requests for an
+ended session get 404, and clients then initialize again. Requests with a foreign `Host` header get 403. Sessions
+separate quizzes prepared without login. The connected YouTube account is shared by all sessions of the server.
+
+**Logs (NFR-OBS-01).** Every tool call that passes input validation writes one JSON line with request ID, operation ID
+(if any), tool, result, duration, cache hits and quota used, and on errors the code and reason. Arguments, results,
+prompts, quiz text, personal collections and tokens are never logged. Logs go to stderr (stdout carries MCP messages)
+and to daily files `logs/server-YYYY-MM-DD.log`, which are deleted after seven days. Set `LOG_DIR=off` for stderr only.
 
 Read-only resources expose `yt://account/status`, `yt://quota/status`, `yt://skills/video-to-playlist`,
 `yt://proposals/{proposal_id}/{revision}` and `yt://operations/{operation_id}`. Private resources enforce ownership
@@ -313,7 +335,7 @@ rebuilds the ledger automatically once Redis and MongoDB are reachable (calls fa
 they are not). Recovery fences old tickets and conservatively charges unresolved reservations using the journal, and
 only one instance rebuilds at a time. `npm run quota:recover` forces the same rebuild by hand. It can leave less usable budget for
 the day. Retain the persistent volumes; journal entries expire after seven days. The CI integration suite exercises
-real Redis/MongoDB without calling Google (`npm run test:quota:integration`).
+real Redis/MongoDB, including playlist recovery, without calling Google (`npm run test:quota:integration`).
 
 Reads get at most two delayed, jittered retries for transient failures, respecting Retry-After, quota and the
 30-second request deadline. Writes are never automatically replayed. A lost response after dispatch is reported
@@ -469,8 +491,8 @@ as lesson content. The AI client drafts the questions and the server checks them
    format and source checks do not prove factual accuracy.
 
 Material is kept in memory for **30 minutes**. It belongs to the connected channel, or, when no account is
-connected, to the MCP session that prepared it (over HTTP, the local server process). Disconnecting deletes
-channel-owned quizzes. Quizzes never change YouTube data and need no playlist approval. Supplied text is untrusted
+connected, to the MCP session that prepared it; other HTTP sessions cannot validate or delete it, and it is deleted
+when that session ends. Disconnecting deletes channel-owned quizzes. Quizzes never change YouTube data and need no playlist approval. Supplied text is untrusted
 data and is never logged. `fixtures/quiz/python-basics.json` is the TQ-9 10-question fixture; its human review is
 still pending.
 
@@ -484,6 +506,8 @@ npm run smoke                 # offline stdio checks for discovery, recommendati
 ```
 
 Other scripts: `npm run dev` (run server), `npm run build && npm start`, `npm test` (Vitest), `npm run test:py` (worker tests).
+`npm run test:soak` runs the 60-minute mixed-load test of NFR-REL-01 in fixture mode and fails on any crash, unhandled
+error or wrong result (`SOAK_MINUTES=2` for a short trial). CI runs `npm audit` and `pip-audit` on every PR (NFR-SEC-06).
 `npm test` includes MCP integration tests using the real Python worker, so install its dependencies first.
 On Windows use `uv venv .venv --python 3.12` then
 `uv pip install --python .venv/Scripts/python.exe -r worker/requirements.txt` (or the equivalent Python/pip commands).
@@ -499,7 +523,9 @@ docker compose up --build -d   # MCP server + Redis + MongoDB -> http://127.0.0.
 Keys and mode come from `.env`. The app container uses host networking (Linux) because live mode binds only to
 loopback and the OAuth redirect must reach `127.0.0.1`. Consent/approval pages are on `127.0.0.1:4001`; the browser is
 not opened automatically, so open the link the tool returns. Sign-in is kept in memory and lasts until the container
-restarts. Stop `npm run dev:http` and the `compose.quota.yml` stack first, since they use the same ports.
+restarts; playlist records stay in the MongoDB volume. The app logs to daily files in the `app-logs` volume, kept for
+seven days (`docker compose exec app sh -c 'cat logs/*.log'`); `docker compose logs app` shows only startup failures
+and crashes. Stop `npm run dev:http` and the `compose.quota.yml` stack first, since they use the same ports.
 
 ### Connecting an MCP client
 

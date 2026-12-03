@@ -89,15 +89,16 @@ describe("FR-7 MCP discovery and isolation", () => {
     const provider = new FixtureProvider({ videos: [] });
     const providerCall = vi.spyOn(provider, "videosList");
     const playlists = new PlaylistService({ publicData: provider, searchPages: 1 } as PlaylistServiceDeps);
-    playlists.store.saveProposal({
+    await playlists.store.saveProposal({
       proposal_id: "prop_abcdefgh", revision: 1, kind: "create", channel_id: "owner", channel_title: "Owner", items: [],
       constraints: { topic: "python", total_duration_seconds: 600, min_total_duration_seconds: 0, max_video_duration_seconds: 300, language: "en", max_items: 25, seed_video_id: null },
       title: "Python", description: "Learn", privacy: "private", total_duration_seconds: 0, created_at: Date.now(), expires_at: Date.now() + 600000, fingerprint: "hidden-fingerprint",
     });
-    playlists.store.insertOperation({
+    await playlists.store.insertOperation({
       operation_id: "op_abcdefgh", channel_id: "owner", idempotency_key: "hidden-key", proposal_id: "prop_abcdefgh", revision: 1,
       fingerprint: "hidden-fingerprint", state: "completed", playlist_id: "PL1", title: "Python", privacy: "private", approved_video_ids: [], added_video_ids: [], writes_attempted: 0,
-      created_at: Date.now(), updated_at: Date.now(), last_error: null, verified: true, resume_keys: {},
+      created_at: Date.now(), updated_at: Date.now(), last_error: null, verified: true, resume_keys: [],
+      pending_write: null, lease_until: 0, version: 0, purge_at: Date.now() + 600000,
     });
     const auth = {
       status: async () => ({ connected: Boolean(owner) }),
@@ -113,7 +114,7 @@ describe("FR-7 MCP discovery and isolation", () => {
     owner = { channelId: "other", channelTitle: "Other", mode: "read" };
     for (const uri of uris) expect(resourceJson(await client.readResource({ uri })).error.code).toBe("NOT_FOUND");
     owner = null;
-    playlists.forgetAccount("owner");
+    await playlists.forgetAccount("owner");
     for (const uri of uris) expect(resourceJson(await client.readResource({ uri })).error.code).toBe("AUTH_REQUIRED");
     expect(providerCall).not.toHaveBeenCalled();
   });

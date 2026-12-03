@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import type { CallbackOutcome, ConsentView, LocalWebHost } from "../auth/authService.js";
 import { SCOPES } from "../auth/oauth.js";
-import { logger } from "../core/logger.js";
+import { logger, safeStack } from "../core/logger.js";
 import { quotaScopes } from "../quota/scope.js";
 import type { ApprovalPageView } from "../services/playlists.js";
 
@@ -11,8 +11,8 @@ export interface ConsentHandler {
   handleCallback(q: { state?: string | null; code?: string | null; error?: string | null }): Promise<CallbackOutcome>;
 }
 export interface ApprovalHandler {
-  approvalPage(token: string): ApprovalPageView;
-  decide(token: string, csrf: string, action: "approve" | "cancel"): { ok: boolean; message: string };
+  approvalPage(token: string): Promise<ApprovalPageView>;
+  decide(token: string, csrf: string, action: "approve" | "cancel"): Promise<{ ok: boolean; message: string }>;
 }
 
 const MAX_BODY = 8 * 1024;
@@ -102,14 +102,14 @@ export class LocalWebServer implements LocalWebHost {
       if (req.method === "GET" && parts[0] === "consent" && parts.length === 2 && TOKEN.test(parts[1]!)) return await this.consentPage(res, parts[1]!);
       if (req.method === "GET" && url.pathname === "/oauth/callback") return await this.callback(res, url);
       if (parts[0] === "approve" && parts.length === 2 && TOKEN.test(parts[1]!)) {
-        if (req.method === "GET") return this.approvalPage(res, parts[1]!);
+        if (req.method === "GET") return await this.approvalPage(res, parts[1]!);
         if (req.method === "POST") return await this.approvalDecision(req, res, parts[1]!);
         this.send(res, 405, page("Not allowed", "<h1>Not allowed</h1>"), { allow: "GET, POST" });
         return;
       }
       this.send(res, 404, page("Not found", "<h1>Page not found</h1><p>This link is not valid. Return to your AI client.</p>"));
     } catch (err) {
-      logger.error("local page failed", { err: err instanceof Error ? err.message : String(err) });
+      logger.error("local page failed", { err: safeStack(err) });
       if (!res.headersSent) this.send(res, 500, page("Error", "<h1>Something went wrong</h1><p>Return to your AI client and try again.</p>"));
     }
   }
@@ -145,8 +145,8 @@ ${curate ? "<p>This Google permission is broad: it allows managing your YouTube 
 
   // ------------------------------------------------------------- approval (IF-03)
 
-  private approvalPage(res: ServerResponse, token: string) {
-    const v = this.approvals?.approvalPage(token);
+  private async approvalPage(res: ServerResponse, token: string) {
+    const v = await this.approvals?.approvalPage(token);
     if (!v || v.state === "unknown") { this.send(res, 404, page("Not found", "<h1>Approval request not found</h1><p>Ask your AI client for a new preview.</p>")); return; }
     const p = v.proposal!;
     const done: Record<string, string> = {
@@ -196,7 +196,7 @@ ${v.csrf ? `<p>Expires at ${esc(new Date(p.expires_at).toLocaleTimeString())}. O
     if (!csrf || csrf !== cookie || (action !== "approve" && action !== "cancel")) {
       this.send(res, 403, page("Not allowed", "<h1>Not allowed</h1><p>This form is not valid. Reload the approval page and try again.</p>")); return;
     }
-    const r = this.approvals!.decide(token, csrf, action);
+    const r = await this.approvals!.decide(token, csrf, action);
     this.send(res, r.ok ? 200 : 409, page(r.ok ? (action === "approve" ? "Approved" : "Cancelled") : "Not recorded",
       `<h1>${r.ok ? (action === "approve" ? "Approved" : "Cancelled") : "Not recorded"}</h1><p role="status">${esc(r.message)}</p>`),
     { "set-cookie": `approval_csrf=; Max-Age=0; HttpOnly; SameSite=Strict; Path=/approve/${token}` });

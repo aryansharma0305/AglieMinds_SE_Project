@@ -6,6 +6,8 @@ export class RequestContext {
   readonly requestId = randomUUID();
   readonly startedAt = Date.now();
   readonly warnings: string[] = [];
+  /** Set by playlist services so the tool log names the operation (NFR-OBS-01). */
+  operationId?: string;
   readonly quotaScope = makeQuotaScope(this.requestId);
 
   run<T>(action: () => Promise<T>): Promise<T> { return runQuotaScope(this.quotaScope, action); }

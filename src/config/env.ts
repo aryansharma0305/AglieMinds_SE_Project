@@ -19,6 +19,10 @@ const EnvSchema = z.object({
   MCP_HTTP_HOST: z.string().default("127.0.0.1"),
   MCP_HTTP_PORT: z.coerce.number().int().min(1).max(65_535).default(4000),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** Daily log files, deleted after seven days (NFR-OBS-01). Relative to the project root. "off" disables files. */
+  LOG_DIR: z.string().trim().min(1).default("logs"),
+  /** false: write only to LOG_DIR. Used in Docker, whose own logs cannot expire by age. */
+  LOG_STDERR: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   YOUTUBE_PROJECT_ID: optionalText(z.string().trim().regex(/^[A-Za-z0-9._:-]{1,128}$/)),
   REDIS_URL: z.string().default("redis://127.0.0.1:6389"),
   MONGODB_URI: z.string().default("mongodb://127.0.0.1:27029"),

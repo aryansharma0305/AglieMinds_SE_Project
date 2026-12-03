@@ -257,16 +257,19 @@ export class AuthService implements AccountAccess {
     try {
       await this.restore();
       const a = this.account;
-      await this.forget(a?.channelId ?? null);
+      const deleted = await this.forget(a?.channelId ?? null);
+      const pending = deleted ? {} : { local_data_note: "Some local account records could not be deleted because their storage is unreachable. Approvals are blocked now; deletion is tried again before the next account request, and the records expire within seven days." };
       if (!a) {
-        return { was_connected: false, local_data_deleted: true, remote_revocation: "not_needed" as const };
+        return { was_connected: false, local_data_deleted: deleted, remote_revocation: "not_needed" as const,
+          next_step: "No account is connected. Playlist records from an earlier sign-in expire within seven days; to delete them now, connect that account and disconnect it.", ...pending };
       }
       const revoked = await this.oauth.revoke(a.refreshToken);
       return {
         was_connected: true,
-        local_data_deleted: true,
+        local_data_deleted: deleted,
+        ...pending,
         remote_revocation: revoked ? "revoked" as const : "failed" as const,
-        ...(revoked ? {} : { revocation_url: GOOGLE_REVOCATION_URL, next_step: "Google could not be reached to revoke access. Local data was deleted; remove the app manually at revocation_url." }),
+        ...(revoked ? {} : { revocation_url: GOOGLE_REVOCATION_URL, next_step: "Google could not be reached to revoke access. Remove the app manually at revocation_url." }),
       };
     } finally { this.disconnecting = false; }
   }
@@ -301,13 +304,16 @@ export class AuthService implements AccountAccess {
     return this.refreshing;
   }
 
-  private async forget(channelId: string | null) {
+  /** False when a listener could not delete its records. */
+  private async forget(channelId: string | null): Promise<boolean> {
     this.generation++;
     this.account = null;
     this.refreshing = null;
-    const cleanup = this.disconnectListeners.map((listener) => listener(channelId));
-    await Promise.allSettled(cleanup);
+    const cleanup = this.disconnectListeners.map(async (listener) => listener(channelId));
+    const deleted = (await Promise.allSettled(cleanup)).every((r) => r.status === "fulfilled");
+    if (!deleted) logger.warn("account record cleanup incomplete");
     await this.withStore(() => this.store.clear()).catch(() => logger.warn("credential store clear failed"));
+    return deleted;
   }
 
   private withStore<T>(action: () => Promise<T>): Promise<T> {

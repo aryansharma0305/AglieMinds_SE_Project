@@ -13,7 +13,10 @@ Run `YOUTUBE_PROVIDER=fixture npm test` from the repository root after installin
 | System FR-5 | `playlists-mcp.test.ts` (local HTTP approval + actual MCP), smoke |
 | Negative | Malformed/unavailable inputs, missing fields, source caps, no feasible playlist, denied/expired authorization, quota/rate failures across feature suites |
 | Security | `auth.test.ts`, `playlists.test.ts`, `playlists-mcp.test.ts`, `fr7.test.ts`: strict inputs, ownership, HTML escaping, CSRF/Origin/Host, single-use local approval, disconnect races, no blind write retries |
-| Persistent-store integration | `quota.integration.test.ts`: 10 opt-in cases; `npm run test:quota:integration` after isolated Docker compose startup |
+| Recovery (NFR-REL-01/02) | `playlist-recovery.test.ts`: the cases in `playlist-recovery.cases.ts` with the in-memory store: restart at each write boundary, concurrent creates, approval replay, wrong account |
+| HTTP sessions and logs | `http-sessions.test.ts` (quiz ownership, expiry, Host checks), `logging.test.ts` (one safe line per tool call, rotation) |
+| Load | `../scripts/soak.ts`: `npm run test:soak`, 60 minutes, fixture mode |
+| Persistent-store integration | `quota.integration.test.ts`: 10 opt-in cases; `playlists.integration.test.ts`: the recovery cases with real MongoDB; `npm run test:quota:integration` after isolated Docker compose startup |
 | Wider retained regressions | Comparison, topic-path, quiz and HTTP suites; no existing tests removed |
 
 Provider APIs use injected fetch fakes, fixture providers or in-memory quota adapters. No live YouTube requests are intended. There is currently no global network-deny guard; do not substitute real credentials or live adapters into tests. Opt-in database tests contact only the configured test services.

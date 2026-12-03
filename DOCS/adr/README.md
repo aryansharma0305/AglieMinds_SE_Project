@@ -11,8 +11,9 @@ Every ADR cites at least one note from [`brain/`](../../brain/index.md) (SB-3, S
 | [0004](0004-local-page-playlist-approval.md) | Playlist approval happens on a local web page, never through MCP | FR-5, NFR-SAF-01 |
 | [0005](0005-redis-mongodb-quota.md) | Quota counted in Redis and journalled in MongoDB | FR-8, DC-03 |
 | [0006](0006-oauth-pkce-and-keychain.md) | Desktop OAuth with PKCE, refresh token in the OS keychain | FR-6, NFR-SEC-01 |
-| [0007](0007-in-memory-workflow-state.md) | Proposals, operations, quizzes and snapshots stay in memory for now | FR-5, NFR-REL-01 |
+| [0007](0007-in-memory-workflow-state.md) | Proposals, operations, quizzes and snapshots stay in memory for now (superseded by 0009) | FR-5, NFR-REL-01 |
 | [0008](0008-single-image-host-network.md) | One container image on the host network | DC-06 |
+| [0009](0009-durable-playlist-records.md) | Playlist records in MongoDB, with explicit recovery after a restart | FR-5, NFR-REL-01, NFR-REL-02 |
 
 The system design and UML are in the [design document](../Agile_Minds_Design_Document.pdf).
 
