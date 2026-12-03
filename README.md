@@ -504,6 +504,16 @@ restarts. Stop `npm run dev:http` and the `compose.quota.yml` stack first, since
 }
 ```
 
+### Agent skills and decisions
+
+| Skill | Use |
+|-------|-----|
+| [`local-check`](skills/local-check/SKILL.md) | Build, test, start the server, call `get_video`, stop. Also `npm run check:local` |
+| [`brain-refine`](skills/brain/brain-refine/SKILL.md) | Sort, merge and repair notes in `brain/`. Its checker is `npm run check:brain` |
+| [`brain-query`](skills/brain/brain-query/SKILL.md) | Answer questions from `brain/` and draft documents such as ADRs |
+
+Claude Code finds them through the links in `.claude/skills/`. Architecture decisions are in [`DOCS/adr/`](DOCS/adr/README.md).
+
 ### HTTP mode (localhost:port)
 
 Instead of letting the client launch the server over stdio, you can run it yourself as a Streamable HTTP server:

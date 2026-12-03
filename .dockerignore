@@ -9,7 +9,8 @@ coverage
 tests
 scripts
 docs
-SecondBrain
+brain
+skills
 **/__pycache__
 **/*.pyc
 *.pdf
