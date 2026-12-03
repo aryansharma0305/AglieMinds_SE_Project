@@ -42,7 +42,7 @@ export function registerResourcesAndPrompts(server: McpServer, account: AccountF
       const parsed = ConfirmationInput.safeParse({ proposal_id: variables.proposal_id, revision: typeof variables.revision === "string" && /^[1-9]\d{0,3}$/.test(variables.revision) ? Number(variables.revision) : NaN });
       if (!parsed.success) throw new AppError(ErrorCode.INVALID_INPUT, "Use a prop_... proposal ID and a revision from 1 to 1000.");
       const owner = await auth.requireAccount("read");
-      return playlists.proposalStatus(owner, parsed.data.proposal_id, parsed.data.revision).data;
+      return (await playlists.proposalStatus(owner, parsed.data.proposal_id, parsed.data.revision)).data;
     })(uri));
     server.registerResource("playlist-operation", new ResourceTemplate("yt://operations/{operation_id}", { list: undefined }), {
       title: "Owned playlist operation", description: "Read operation progress belonging to the connected account. No credentials or writes.", mimeType: "application/json",
@@ -50,7 +50,7 @@ export function registerResourcesAndPrompts(server: McpServer, account: AccountF
       const parsed = OperationInput.safeParse({ operation_id: variables.operation_id });
       if (!parsed.success) throw new AppError(ErrorCode.INVALID_INPUT, "Use the op_... operation ID returned by a playlist call.");
       const owner = await auth.requireAccount("read");
-      return playlists.operationStatus(owner, parsed.data.operation_id).data;
+      return (await playlists.operationStatus(owner, parsed.data.operation_id)).data;
     })(uri));
   }
 

@@ -69,6 +69,22 @@ jobs:
       - run: python -m venv .venv && .venv/bin/pip install -r worker/requirements.txt
       - run: npm run smoke
 
+  # NFR-SEC-06: npm fails on high and critical findings. pip-audit has no severity filter, so it fails on any known vulnerability.
+  dependency-audit:
+    name: dependency-audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm audit --audit-level=high
+      - if: always()
+        run: pipx run pip-audit==2.10.1 -r worker/requirements.txt
+
   secret-scan:
     name: secret-scan
     runs-on: ubuntu-latest

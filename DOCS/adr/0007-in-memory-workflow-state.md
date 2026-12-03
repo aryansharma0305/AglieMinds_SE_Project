@@ -1,6 +1,6 @@
 # ADR-0007: Proposals, operations, quizzes and snapshots stay in memory for now
 
-- **Status:** Accepted and implemented
+- **Status:** Superseded by ADR-0009
 - **Decided:** Stages 4 to 11 (November 2026). **Recorded:** 2026-12-03
 - **Requirements:** FR-4, FR-5.8, FR-5.11, FR-11, NFR-REL-01, NFR-REL-02, NFR-SEC-02
 

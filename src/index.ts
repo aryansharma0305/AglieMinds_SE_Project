@@ -26,6 +26,8 @@ import { QuotaService } from "./quota/service.js";
 import { MemoryQuotaBackend } from "./quota/backend.js";
 import { PersistentQuotaBackend } from "./quota/persistentBackend.js";
 import { PlaylistService } from "./services/playlists.js";
+import { MemoryPlaylistStore } from "./services/playlistStore.js";
+import { MongoPlaylistStore } from "./services/mongoPlaylistStore.js";
 import { LocalWebServer } from "./web/localServer.js";
 import { QuizService } from "./services/quiz.js";
 import { randomUUID } from "node:crypto";
@@ -37,6 +39,7 @@ const abs = (p: string) => resolve(ROOT, p);
 async function main() {
   const env = loadEnv();
   logger.setLevel(env.LOG_LEVEL);
+  if (env.LOG_DIR !== "off") logger.useFiles(abs(env.LOG_DIR), { stderr: env.LOG_STDERR });
   const quota = new QuotaService(env.YOUTUBE_PROVIDER === "fixture" ? new MemoryQuotaBackend() : new PersistentQuotaBackend({
     project: env.YOUTUBE_PROJECT_ID ?? "", redisUrl: env.REDIS_URL, mongoUrl: env.MONGODB_URI, database: env.MONGODB_DATABASE,
     limits: { general: env.QUOTA_GENERAL_LIMIT, search: env.QUOTA_SEARCH_LIMIT },
@@ -66,7 +69,10 @@ async function main() {
   const engagement = new EngagementService(account, Date.now, auth);
 
   // FR-5/8: whole-operation reservations feed the same transport that charges each actual attempt.
+  // NFR-REL-01/02: live playlist records are durable; fixtures stay offline.
+  const playlistStore = fixtureMode ? new MemoryPlaylistStore() : new MongoPlaylistStore({ mongoUrl: env.MONGODB_URI, database: env.MONGODB_DATABASE });
   const playlists = new PlaylistService({
+    store: playlistStore,
     publicData: provider, scorer, access: auth, quota, web, openBrowser: opener,
     writer: fixtureMode ? new FixturePlaylistWriter() : new YouTubePlaylistWriter(auth, managedFetch),
     searchPages: env.SEARCH_PAGES_PER_CALL, region: env.PLAYLIST_REGION,
@@ -80,16 +86,17 @@ async function main() {
   // FR-11: quizzes from user-supplied text. Owned by the connected channel, else by this server's MCP session.
   const quiz = new QuizService(provider, { currentChannelId: async () => (await auth.status()).channel?.channel_id ?? null });
   auth.onDisconnect((channelId) => quiz.forgetChannel(channelId));
-  const features = { auth, playlists, quota, comparison, topicPaths, quiz, quizSession: randomUUID() };
+  const features = { auth, playlists, quota, comparison, topicPaths, quiz };
 
   let closeTransport: () => Promise<unknown>;
   if (env.MCP_TRANSPORT === "http") {
-    const http = await startHttpServer(() => buildServer(discovery, channels, recommendations, engagement, features), env.MCP_HTTP_HOST, env.MCP_HTTP_PORT);
+    const http = await startHttpServer((session) => buildServer(discovery, channels, recommendations, engagement, { ...features, quizSession: session }),
+      env.MCP_HTTP_HOST, env.MCP_HTTP_PORT, { onSessionEnd: (session) => quiz.forgetSession(session) });
     closeTransport = () => new Promise((r) => http.close(r));
     const url = `http://${env.MCP_HTTP_HOST}:${env.MCP_HTTP_PORT}${MCP_PATH}`;
     logger.info("mcp server ready", { provider: provider.name, transport: "http", url });
   } else {
-    const server = buildServer(discovery, channels, recommendations, engagement, features);
+    const server = buildServer(discovery, channels, recommendations, engagement, { ...features, quizSession: randomUUID() });
     await server.connect(new StdioServerTransport());
     closeTransport = () => server.close();
     logger.info("mcp server ready", { provider: provider.name, transport: "stdio" });
@@ -100,6 +107,7 @@ async function main() {
     await web.close().catch(() => undefined);
     await closeTransport().catch(() => undefined);
     await quota.close().catch(() => undefined);
+    await playlistStore.close().catch(() => undefined);
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
@@ -109,6 +117,7 @@ async function main() {
 }
 
 main().catch((e) => {
+  logger.close(); // Always show this on stderr, also when Docker logs only to files.
   logger.error("fatal startup error", { err: e instanceof Error ? e.message : String(e) });
   process.exit(1);
 });

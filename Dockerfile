@@ -24,7 +24,7 @@ COPY --from=build /app/dist ./dist
 COPY worker ./worker
 COPY fixtures ./fixtures
 
-RUN useradd --system --uid 10001 --no-create-home app
+RUN useradd --system --uid 10001 --no-create-home app && mkdir logs && chown app logs
 USER app
 
 ENV NODE_ENV=production \

@@ -52,6 +52,8 @@ Stage 11: [[stage-11-plan]] - Aryan's plan for FR-11 quiz from user given transc
 
 FR-11 checks and results: [[fr11-review]].
 
+NFR fixes after Submission 3, and what still has to be run: [[nfr-fixes-review]].
+
 ## Folders
 
 PARA: `inbox` for new notes, `projects` for stage work, `areas` for ongoing work, `resources` for reference notes, `archive` for finished or replaced ones. Details are in [[engineering-workflow]]. Every run gets a line in [[log]].

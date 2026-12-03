@@ -52,6 +52,14 @@ services:
       # sign-in lasts until the container restarts.
       AUTO_OPEN_BROWSER: "false"
       CREDENTIAL_STORE: memory
+      # Docker cannot delete its own logs by age, so the app writes daily files and removes them after seven days.
+      # Read them with: docker compose exec app sh -c 'cat logs/*.log'
+      LOG_DIR: logs
+      LOG_STDERR: "false"
+    volumes: ["app-logs:/app/logs"]
+    logging:
+      driver: json-file
+      options: { max-size: "5m", max-file: "2" }
     depends_on:
       redis: { condition: service_healthy }
       mongo: { condition: service_healthy }
@@ -60,3 +68,4 @@ services:
 volumes:
   redis-data:
   mongo-data:
+  app-logs:

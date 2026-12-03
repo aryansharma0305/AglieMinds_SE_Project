@@ -33,8 +33,8 @@ async function proposal(s: ReturnType<typeof setup>, changes: Partial<typeof inp
 async function approve(s: ReturnType<typeof setup>, p: { proposal_id: string; revision: number }) {
   const confirmation = await s.service.requestConfirmation(p);
   const token = confirmation.data.approval_page_url.split("/").pop()!;
-  const page = s.service.approvalPage(token);
-  expect(s.service.decide(token, page.csrf!, "approve").ok).toBe(true);
+  const page = await s.service.approvalPage(token);
+  expect((await s.service.decide(token, page.csrf!, "approve")).ok).toBe(true);
 }
 async function create(s: ReturnType<typeof setup>, p: { proposal_id: string; revision: number }, key = "save-topic-path") {
   const ctx = new RequestContext();

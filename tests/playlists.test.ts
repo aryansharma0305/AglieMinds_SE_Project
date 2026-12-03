@@ -63,19 +63,19 @@ async function propose(s: S, input: Partial<ProposeInput> = {}) {
 async function userDecides(s: S, proposalId: string, revision: number, action: "approve" | "cancel" = "approve") {
   const r = await s.svc.requestConfirmation({ proposal_id: proposalId, revision });
   const token = r.data.approval_page_url.split("/").pop()!;
-  const page = s.svc.approvalPage(token);
-  return { token, decision: s.svc.decide(token, page.csrf!, action) };
+  const page = await s.svc.approvalPage(token);
+  return { token, decision: await s.svc.decide(token, page.csrf!, action) };
 }
 const errorCode = (p: Promise<unknown>) => p.then(() => "ok", (e: AppError) => e.code);
 
 it.each(["expiry", "disconnect", "account change"])("blocks writes when %s occurs during the quota check", async (kind) => {
-  let duringQuota = () => {};
+  let duringQuota = async () => {};
   const s = setup({ quota: { reserve: async () => duringQuota() } });
   const p = await propose(s);
   await userDecides(s, p.proposal_id, 1);
-  duringQuota = () => {
+  duringQuota = async () => {
     if (kind === "expiry") s.advance(PROPOSAL_TTL_MS);
-    else if (kind === "disconnect") { s.setAccount(null); s.svc.forgetAccount(ME.channelId); }
+    else if (kind === "disconnect") { s.setAccount(null); await s.svc.forgetAccount(ME.channelId); }
     else s.setAccount({ ...ME, channelId: "other-account" });
   };
   await s.svc.create(s.ctx(), { proposal_id: p.proposal_id, revision: 1, idempotency_key: "review-write-guard" }).catch(() => undefined);
@@ -89,7 +89,7 @@ it("stops remaining items when disconnect occurs after the first item write", as
   const insert = s.writer.insertPlaylistItem.bind(s.writer);
   s.writer.insertPlaylistItem = async (...args) => {
     const result = await insert(...args);
-    s.setAccount(null); s.svc.forgetAccount(ME.channelId);
+    s.setAccount(null); await s.svc.forgetAccount(ME.channelId);
     return result;
   };
   await s.svc.create(s.ctx(), { proposal_id: p.proposal_id, revision: 1, idempotency_key: "review-item-guard" });
@@ -184,18 +184,18 @@ describe("FR-5.7 to 5.11 approval and creation", () => {
 
   it.each([
     ["no approval requested", async (s: S, id: string) => { void s; void id; }, "APPROVAL_REQUIRED"],
-    ["page opened but not approved", async (s: S, id: string) => { const r = await s.svc.requestConfirmation({ proposal_id: id, revision: 1 }); s.svc.approvalPage(r.data.approval_page_url.split("/").pop()!); }, "APPROVAL_REQUIRED"],
+    ["page opened but not approved", async (s: S, id: string) => { const r = await s.svc.requestConfirmation({ proposal_id: id, revision: 1 }); await s.svc.approvalPage(r.data.approval_page_url.split("/").pop()!); }, "APPROVAL_REQUIRED"],
     ["user cancelled", async (s: S, id: string) => { await userDecides(s, id, 1, "cancel"); }, "APPROVAL_REQUIRED"],
     ["forged CSRF token", async (s: S, id: string) => {
       const r = await s.svc.requestConfirmation({ proposal_id: id, revision: 1 });
       const token = r.data.approval_page_url.split("/").pop()!;
-      s.svc.approvalPage(token);
-      expect(s.svc.decide(token, "forged-token-value-forged-token-value-1234", "approve").ok).toBe(false);
+      await s.svc.approvalPage(token);
+      expect((await s.svc.decide(token, "forged-token-value-forged-token-value-1234", "approve")).ok).toBe(false);
     }, "APPROVAL_REQUIRED"],
     ["approval expired", async (s: S, id: string) => { await userDecides(s, id, 1); s.advance(PROPOSAL_TTL_MS); }, "PROPOSAL_EXPIRED"],
     ["different connected account", async (s: S, id: string) => { await userDecides(s, id, 1); s.setAccount({ ...ME, channelId: "UCsomeoneelsexxxxxxxxxxx" }); }, "NOT_FOUND"],
     ["read-only access", async (s: S, id: string) => { await userDecides(s, id, 1); s.setAccount({ ...ME, mode: "read" }); }, "SCOPE_REQUIRED"],
-    ["disconnected", async (s: S, id: string) => { await userDecides(s, id, 1); s.svc.forgetAccount(ME.channelId); }, "NOT_FOUND"],
+    ["disconnected", async (s: S, id: string) => { await userDecides(s, id, 1); await s.svc.forgetAccount(ME.channelId); }, "NOT_FOUND"],
   ])("writes nothing when %s (NFR-SAF-01, AT-07)", async (_name, arrange, code) => {
     const s = setup();
     const p = await propose(s);
@@ -209,8 +209,11 @@ describe("FR-5.7 to 5.11 approval and creation", () => {
     const p = await propose(s);
     await userDecides(s, p.proposal_id, 1);
     // Tamper with the stored proposal: the approval fingerprint no longer matches.
-    const stored = s.svc.store.getProposal(ME.channelId, p.proposal_id, 1)!;
-    stored.fingerprint = "0".repeat(64);
+    const read = s.svc.store.getProposal.bind(s.svc.store);
+    s.svc.store.getProposal = async (...args) => {
+      const stored = await read(...args);
+      return stored && { ...stored, fingerprint: "0".repeat(64) };
+    };
     expect(await errorCode(s.svc.create(s.ctx(), { proposal_id: p.proposal_id, revision: 1, idempotency_key: "create-key-1" }))).toBe("APPROVAL_CHANGED");
     expect(s.writer.writes).toBe(0);
   });
@@ -262,7 +265,7 @@ describe("FR-5.7 to 5.11 approval and creation", () => {
     const s = setup();
     const p = await propose(s);
     const { token } = await userDecides(s, p.proposal_id, 1);
-    const page = s.svc.approvalPage(token);
+    const page = await s.svc.approvalPage(token);
     expect(page.state).toBe("approved");
     expect(page.csrf).toBeUndefined();
   });

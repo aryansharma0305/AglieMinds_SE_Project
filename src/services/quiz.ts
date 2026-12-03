@@ -99,6 +99,11 @@ export class QuizService {
     }
   }
 
+  /** NFR-SEC-02: quizzes prepared without login end with the MCP session that owns them. */
+  forgetSession(session: string) {
+    for (const [id, m] of this.materials) if (m.owner.kind === "session" && m.owner.session === session) this.materials.delete(id);
+  }
+
   // ---------------------------------------------------------------- prepare_quiz (FR-11.1)
 
   async prepare(ctx: RequestContext, session: string, input: PrepareQuizInput) {
